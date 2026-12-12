@@ -530,6 +530,26 @@ class NoteRGBExporterState extends MusicBeatState
         refreshUI();
     }
 
+    function applySteppersToShader(shader, index:Int)
+    {
+        var rF:Float = Std.int(rSteppers[index].value) / 255.0;
+        var gF:Float = Std.int(gSteppers[index].value) / 255.0;
+        var bF:Float = Std.int(bSteppers[index].value) / 255.0;
+
+        var rArr = shader.r.value;
+        var gArr = shader.g.value;
+        var bArr = shader.b.value;
+
+        // Pad to vec3 if uniforms aren't initialized yet
+        if (rArr == null || rArr.length < 3) rArr = [1, 1, 1];
+        if (gArr == null || gArr.length < 3) gArr = [1, 1, 1];
+        if (bArr == null || bArr.length < 3) bArr = [1, 1, 1];
+
+        shader.r.value = [rF, rArr[1], rArr[2]];
+        shader.g.value = [gArr[0], gF, gArr[2]];
+        shader.b.value = [bArr[0], bArr[1], bF];
+    }
+
     function updateObjectRGB(index:Int)
     {
         var rVal:Int = Std.int(rSteppers[index].value);
@@ -537,36 +557,23 @@ class NoteRGBExporterState extends MusicBeatState
         var bVal:Int = Std.int(bSteppers[index].value);
         trace('updateObjectRGB $index: RGB = ($rVal, $gVal, $bVal)');
 
-        // Shader uniforms r/g/b are vec3; use a diagonal matrix for a per-channel tint
-        var rF:Float = rVal / 255.0;
-        var gF:Float = gVal / 255.0;
-        var bF:Float = bVal / 255.0;
-
         if (noteObjects[index] != null && noteObjects[index].rgbShader != null) {
-            noteObjects[index].rgbShader.parent.shader.r.value = [rF, 0, 0];
-            noteObjects[index].rgbShader.parent.shader.g.value = [0, gF, 0];
-            noteObjects[index].rgbShader.parent.shader.b.value = [0, 0, bF];
+            applySteppersToShader(noteObjects[index].rgbShader.parent.shader, index);
             trace('updateObjectRGB $index: note shader updated');
         }
 
         if (sustainObjects[index] != null && sustainObjects[index].rgbShader != null) {
-            sustainObjects[index].rgbShader.parent.shader.r.value = [rF, 0, 0];
-            sustainObjects[index].rgbShader.parent.shader.g.value = [0, gF, 0];
-            sustainObjects[index].rgbShader.parent.shader.b.value = [0, 0, bF];
+            applySteppersToShader(sustainObjects[index].rgbShader.parent.shader, index);
             trace('updateObjectRGB $index: sustain shader updated');
         }
 
         if (strumObjects[index] != null && strumObjects[index].rgbShader != null) {
-            strumObjects[index].rgbShader.parent.shader.r.value = [rF, 0, 0];
-            strumObjects[index].rgbShader.parent.shader.g.value = [0, gF, 0];
-            strumObjects[index].rgbShader.parent.shader.b.value = [0, 0, bF];
+            applySteppersToShader(strumObjects[index].rgbShader.parent.shader, index);
             trace('updateObjectRGB $index: strum shader updated');
         }
 
         if (splashObjects[index] != null && splashObjects[index].rgbShader != null) {
-            splashObjects[index].rgbShader.shader.r.value = [rF, 0, 0];
-            splashObjects[index].rgbShader.shader.g.value = [0, gF, 0];
-            splashObjects[index].rgbShader.shader.b.value = [0, 0, bF];
+            applySteppersToShader(splashObjects[index].rgbShader.shader, index);
             trace('updateObjectRGB $index: splash shader updated');
         }
 
