@@ -530,24 +530,24 @@ class NoteRGBExporterState extends MusicBeatState
         refreshUI();
     }
 
-    function applySteppersToShader(shader, index:Int)
+    function applySteppersToShader(shader:Dynamic, index:Int)
     {
         var rF:Float = Std.int(rSteppers[index].value) / 255.0;
         var gF:Float = Std.int(gSteppers[index].value) / 255.0;
         var bF:Float = Std.int(bSteppers[index].value) / 255.0;
 
-        var rArr = shader.r.value;
-        var gArr = shader.g.value;
-        var bArr = shader.b.value;
+        var rArr:Array<Float> = cast shader.r.value;
+        var gArr:Array<Float> = cast shader.g.value;
+        var bArr:Array<Float> = cast shader.b.value;
 
         // Pad to vec3 if uniforms aren't initialized yet
         if (rArr == null || rArr.length < 3) rArr = [1, 1, 1];
         if (gArr == null || gArr.length < 3) gArr = [1, 1, 1];
         if (bArr == null || bArr.length < 3) bArr = [1, 1, 1];
 
-        shader.r.value = [rF, rArr[1], rArr[2]];
-        shader.g.value = [gArr[0], gF, gArr[2]];
-        shader.b.value = [bArr[0], bArr[1], bF];
+        shader.r.value = cast [rF, rArr[1], rArr[2]];
+        shader.g.value = cast [gArr[0], gF, gArr[2]];
+        shader.b.value = cast [bArr[0], bArr[1], bF];
     }
 
     function updateObjectRGB(index:Int)
