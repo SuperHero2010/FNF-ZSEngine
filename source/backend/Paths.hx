@@ -170,7 +170,7 @@ class Paths
 					var shouldProtect:Bool = false;
 
 					// Protect text graphics (fonts, alphabet characters)
-					if (key.contains('alphabet') || key.contains('font') || key.contains('text') || 
+					if (key.contains('alphabet') || key.contains('font') || key.contains('text') ||
 						key.contains('vcr') || key.contains('ui') || key.contains('menu') ||
 						key.contains('freeplay') || key.contains('story') || key.contains('title'))
 					{
@@ -570,7 +570,7 @@ class Paths
 			spriteJson = File.getContent(spriteJson);
 		}
 
-		if(animationJson != null) 
+		if(animationJson != null)
 		{
 			changedAnimJson = true;
 			animationJson = File.getContent(animationJson);

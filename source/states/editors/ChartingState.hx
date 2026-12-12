@@ -2598,6 +2598,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		trace('reloadNotes: START');
 		var startTime = haxe.Timer.stamp();
 
+		_cacheSections();
+
 		cnt = 0;
 		parsedNotes = 0;
 		syncTime = haxe.Timer.stamp() * 1000;

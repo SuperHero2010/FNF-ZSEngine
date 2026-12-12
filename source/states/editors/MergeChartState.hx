@@ -148,6 +148,11 @@ class MergeChartState extends MusicBeatState
 		add(fileDialog);
 		fileDialog.onComplete = onFileSelected;
 
+		var pythonScriptAlternative:PsychUIButton = new PsychUIButton(20, FlxG.height - 40, "Alternative Python Script", function() {
+			FlxG.openURL("https://github.com/WMZS-Modding/Tools-Scripts/blob/main/src/merge_charts.py");
+		}, 120);
+		add(pythonScriptAlternative);
+
 		if (mergeChartSave.data.indentation == null) mergeChartSave.data.indentation = false;
 		indentation = mergeChartSave.data.indentation;
 		if (mergeChartSave.data.temp == null) mergeChartSave.data.temp = true;
@@ -306,7 +311,7 @@ class MergeChartState extends MusicBeatState
 						if (!(totalCharts == 2 && i == 1)) {
 							updateUI('Saving temp file...\n');
 							var output = sys.io.File.write(tempPath, false);
-							output.writeString(baseChart2);
+							output.writeString(Json.stringify(baseChart2));
 							output.close();
 						}
 					}
@@ -1156,53 +1161,11 @@ class MergeChartState extends MusicBeatState
 		var eventsIdx = content.indexOf('"events"');
 
 		if (notesIdx != -1) {
-			var searchEnd = (eventsIdx != -1) ? eventsIdx : content.length;
-			var searchArea = content.substring(notesIdx, searchEnd);
-
-			var openBrackets = searchArea.split('[').length - 1;
-			var closeBrackets = 0;
-			var pos = notesIdx;
-			var targetClose = openBrackets;
-
-			while (closeBrackets < targetClose && pos < searchEnd) {
-				var nextClose = content.indexOf(']', pos);
-				if (nextClose == -1 || nextClose >= searchEnd) break;
-				closeBrackets++;
-				pos = nextClose + 1;
-
-				if (closeBrackets % 10 == 0) {
-					var percent = Math.floor((closeBrackets / targetClose) * 50);
-					showMergingProgress(true, 'Finding append positions... $percent%');
-				}
-			}
-
-			if (closeBrackets == targetClose) {
-				notesEndPos = pos - 1;
-			}
+			notesEndPos = findArrayEnd(content, notesIdx);
 		}
 
 		if (eventsIdx != -1) {
-			var searchArea = content.substring(eventsIdx);
-			var openBrackets = searchArea.split('[').length - 1;
-			var closeBrackets = 0;
-			var pos = eventsIdx;
-			var targetClose = openBrackets;
-
-			while (closeBrackets < targetClose && pos < content.length) {
-				var nextClose = content.indexOf(']', pos);
-				if (nextClose == -1) break;
-				closeBrackets++;
-				pos = nextClose + 1;
-
-				if (closeBrackets % 10 == 0) {
-					var percent = Math.floor((closeBrackets / targetClose) * 50) + 50;
-					showMergingProgress(true, 'Finding append positions... $percent%');
-				}
-			}
-
-			if (closeBrackets == targetClose) {
-				eventsEndPos = pos - 1;
-			}
+			eventsEndPos = findArrayEnd(content, eventsIdx);
 		}
 
 		showMergingProgress(true, 'Finding append positions... 100%\n');
@@ -1388,22 +1351,37 @@ class MergeChartState extends MusicBeatState
 	{
 		var rawData:String = null;
 
-		#if MODS_ALLOWED
-		if(FileSystem.exists(path)) rawData = File.getContent(path);
-		#end
+		try {
+			#if MODS_ALLOWED
+			if(FileSystem.exists(path)) rawData = File.getContent(path);
+			#end
 
-		if (rawData == null)
-		{
-			trace("Could not read file: " + path);
+			if (rawData == null)
+			{
+				trace("Could not read file: " + path);
+				return null;
+			}
+
+			return rawData;
+		}
+		catch(e:Dynamic) {
+			trace("Error loading chart file: " + path + ", error: " + Std.string(e));
 			return null;
 		}
-
-		return rawData;
 	}
 
 	function saveChartStreaming(chart:Dynamic, path:String, hasWrapper:Bool = true, useIndentation:Bool = false, ?message:String, silent:Bool = false):Void
 	{
-		var file = sys.io.File.write(path, false);
+		var file = null;
+		try {
+			file = sys.io.File.write(path, false);
+		}
+		catch(e:Dynamic) {
+			trace("Error opening file for writing: " + path + ", error: " + Std.string(e));
+			showMergingProgress(true, 'Error opening file: $path\n', true);
+			return;
+		}
+
 		var buffer = new StringBuf();
 		var flushCount = 0;
 		var flushThreshold = 1000;
@@ -1412,8 +1390,13 @@ class MergeChartState extends MusicBeatState
 		{
 			if (buffer.length > 0)
 			{
-				file.writeString(buffer.toString());
-				buffer = new StringBuf();
+				try {
+					file.writeString(buffer.toString());
+					buffer = new StringBuf();
+				}
+				catch(e:Dynamic) {
+					trace("Error writing to file: " + path + ", error: " + Std.string(e));
+				}
 			}
 		}
 
@@ -1581,7 +1564,12 @@ class MergeChartState extends MusicBeatState
 		}
 
 		flushBuffer();
-		file.close();
+		try {
+			file.close();
+		}
+		catch(e:Dynamic) {
+			trace("Error closing file: " + path + ", error: " + Std.string(e));
+		}
 
 		showMergingProgress(true, '\nFile written: $path\n', true);
 	}
@@ -1685,10 +1673,10 @@ class ChartBox extends FlxGroup
 		add(bg);
 
 		var border:FlxSprite = new FlxSprite(x, y).makeGraphic(Std.int(width), Std.int(height), FlxColor.TRANSPARENT);
-		border.pixels.fillRect(new flash.geom.Rectangle(0, 0, width, 2), FlxColor.WHITE);
-		border.pixels.fillRect(new flash.geom.Rectangle(0, height - 2, width, 2), FlxColor.WHITE);
-		border.pixels.fillRect(new flash.geom.Rectangle(0, 0, 2, height), FlxColor.WHITE);
-		border.pixels.fillRect(new flash.geom.Rectangle(width - 2, 0, 2, height), FlxColor.WHITE);
+		border.pixels.fillRect(new openfl.geom.Rectangle(0, 0, width, 2), FlxColor.WHITE);
+		border.pixels.fillRect(new openfl.geom.Rectangle(0, height - 2, width, 2), FlxColor.WHITE);
+		border.pixels.fillRect(new openfl.geom.Rectangle(0, 0, 2, height), FlxColor.WHITE);
+		border.pixels.fillRect(new openfl.geom.Rectangle(width - 2, 0, 2, height), FlxColor.WHITE);
 		add(border);
 
 		openButton = new PsychUIButton(x + width / 2 - 40, y + height / 2 - 15, "Open Chart", onOpenButton);

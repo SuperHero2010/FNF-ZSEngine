@@ -42,6 +42,9 @@ class SongJson
 	public static var skipChart:Bool = false;
 	public static var log:Bool = true;
 
+	// Section deduplication cache
+	var sectionCache:Map<String, Dynamic> = new Map();
+
 	function new(str:String)
 	{
 		this.str = str;
@@ -102,6 +105,11 @@ class SongJson
 
 	var returnObject:Array<Dynamic> = [];
 
+	// Section deduplication tracking
+	var inNotesArray:Bool = false;
+	var currentSectionFields:Map<String, Dynamic> = new Map();
+	var currentSectionKey:String = null;
+
 	function parseRec():Dynamic
 	{
 		while (true)
@@ -115,54 +123,89 @@ class SongJson
 			{
 				showProgress();
 
-				for (i in 0...b_s.length)
-				{
-					b_p[i] = b_s[i] ?? str.indexOf(skipPattern.charAt(i), pos - 1);
-					b_s[i] = str.indexOf(skipPattern.charAt(i), pos);
-					if (b_s[i] == -1)
-						b_s[i] = null;
-				}
+				var bracketCount = 0;
+				var inString = false;
+				var escapeNext = false;
 
-				if (b_s[2] < b_s[3])
+				while (pos < str.length)
 				{
-					bracketMode = 0;
-					if (b_s[1] < b_s[2])
-						bracketMode = 2;
-				}
-				else if (b_s[2] == null || b_s[3] < b_s[2])
-				{
-					bracketMode = 1;
-					if (b_s[2] == null)
+					// Fast-forward to next bracket character
+					var nextBracket = -1;
+					var minPos = str.length;
+					for (bracketChar in ['[', ']', '{', '}'])
 					{
-						if (b_p[3] < b_s[1])
-							bracketMode = 2;
+						var found = str.indexOf(bracketChar, pos);
+						if (found != -1 && found < minPos)
+						{
+							minPos = found;
+							nextBracket = bracketChar.charCodeAt(0);
+						}
 					}
-				}
 
-				if (b_s[1] != null && (b_s[2] != null || b_s[3] != null))
-				{
-					switch (bracketMode)
+					if (nextBracket == -1)
 					{
-						case 0, 1:
-							pos = FlxMath.minInt(b_s[2] ?? b_s[3] ?? pos, b_s[3] ?? b_s[2] ?? pos);
-						case 2:
-							pos = b_s[1] ?? pos;
+						// No more brackets, should have found the end
+						prepareSkipMode = skipMode = false;
+						break;
 					}
-				}
-				c = nextChar();
-				--pos;
 
-				if (bracketMode == 2)
-				{
-					prepareSkipMode = skipMode = false;
-					++pos;
-					comma = true;
-					skipDone = true;
-				}
+					// Count all brackets and quotes in the skipped section
+					var checkPos = pos;
+					var inStringSection = false;
+					var escapeNextSection = false;
 
-				if (pos > str.length)
-				{
-					prepareSkipMode = skipMode = false;
+					while (checkPos <= minPos)
+					{
+						var qc = StringTools.fastCodeAt(str, checkPos);
+
+						if (escapeNextSection)
+						{
+							escapeNextSection = false;
+							checkPos++;
+							continue;
+						}
+
+						if (qc == '\\'.code)
+						{
+							escapeNextSection = true;
+							checkPos++;
+							continue;
+						}
+
+						if (qc == '"'.code)
+						{
+							inStringSection = !inStringSection;
+						}
+
+						// Count brackets only if not in string
+						if (!inStringSection)
+						{
+							if (qc == '['.code)
+								bracketCount++;
+							else if (qc == ']'.code)
+								bracketCount--;
+							else if (qc == '{'.code)
+								bracketCount++;
+							else if (qc == '}'.code)
+								bracketCount--;
+						}
+
+						checkPos++;
+					}
+
+					// Jump to after the bracket we found
+					pos = minPos + 1;
+
+					if (bracketCount == 0)
+					{
+						prepareSkipMode = skipMode = false;
+						comma = true;
+						skipDone = true;
+						break;
+					}
+
+					if (pos % 100000 == 0)
+						showProgress();
 				}
 
 				if (skipDone)
@@ -177,6 +220,7 @@ class SongJson
 					obj[++objLayer] = {};
 					field = null;
 					comma = null;
+					var sectionFields:Map<String, Dynamic> = new Map();
 					while (true)
 					{
 						showProgress();
@@ -188,11 +232,32 @@ class SongJson
 								if (field != null || comma == false)
 									invalidChar();
 								comma = null;
+
+								// Section deduplication: if we're in notes array and this is a section
+								if (inNotesArray && skipChart)
+								{
+									var cacheKey = createSectionCacheKey(obj[objLayer]);
+									if (cacheKey != null && sectionCache.exists(cacheKey))
+									{
+										obj[objLayer--] = sectionCache.get(cacheKey);
+										return obj[objLayer + 1];
+									}
+									else if (cacheKey != null)
+									{
+										sectionCache.set(cacheKey, obj[objLayer]);
+									}
+								}
+
 								return obj[objLayer--];
 							case ':'.code:
 								if (field == null)
 									invalidChar();
-								Reflect.setField(obj[objLayer], field, parseRec());
+								var value = parseRec();
+								Reflect.setField(obj[objLayer], field, value);
+								if (inNotesArray && field != "sectionNotes")
+								{
+									sectionFields.set(field, value);
+								}
 								field = null;
 								comma = true;
 							case ','.code:
@@ -230,6 +295,7 @@ class SongJson
 						while (chrode == ' '.code || chrode == '\r'.code || chrode == '\n'.code || chrode == '\t'.code);
 
 						skipMode = true;
+						inNotesArray = true;
 						continue;
 					}
 					arr[++arrLayer] = [];
@@ -245,6 +311,7 @@ class SongJson
 								if (comma == false)
 									invalidChar();
 								comma = null;
+								inNotesArray = false;
 								return arr[arrLayer--];
 							case ','.code:
 								if (comma)
@@ -510,4 +577,36 @@ class SongJson
 
 	function invalidNumber(start:Int)
 		throw "Invalid number at position " + start + ": " + str.substr(start, pos - start);
+
+	// Create a cache key from section object (excluding sectionNotes)
+	function createSectionCacheKey(section:Dynamic):String
+	{
+		if (section == null) return null;
+
+		var keyParts:Array<String> = [];
+		var fields = Reflect.fields(section);
+
+		for (field in fields)
+		{
+			if (field == "sectionNotes") continue;
+
+			var value = Reflect.field(section, field);
+			var valueStr = switch (Type.typeof(value))
+			{
+				case TInt: Std.string(value);
+				case TFloat: Std.string(value);
+				case TClass(String): value;
+				case TBool: Std.string(value);
+				default: "";
+			}
+			if (valueStr != "")
+			{
+				keyParts.push('$field:$valueStr');
+			}
+		}
+
+		if (keyParts.length == 0) return null;
+		keyParts.sort(function(a, b) return Reflect.compare(a, b));
+		return keyParts.join("|");
+	}
 }
