@@ -42,9 +42,6 @@ class SongJson
 	public static var skipChart:Bool = false;
 	public static var log:Bool = true;
 
-	// Section deduplication cache
-	var sectionCache:Map<String, Dynamic> = new Map();
-
 	function new(str:String)
 	{
 		this.str = str;
@@ -104,11 +101,6 @@ class SongJson
 	var arr = [];
 
 	var returnObject:Array<Dynamic> = [];
-
-	// Section deduplication tracking
-	var inNotesArray:Bool = false;
-	var currentSectionFields:Map<String, Dynamic> = new Map();
-	var currentSectionKey:String = null;
 
 	function parseRec():Dynamic
 	{
@@ -220,7 +212,6 @@ class SongJson
 					obj[++objLayer] = {};
 					field = null;
 					comma = null;
-					var sectionFields:Map<String, Dynamic> = new Map();
 					while (true)
 					{
 						showProgress();
@@ -232,32 +223,12 @@ class SongJson
 								if (field != null || comma == false)
 									invalidChar();
 								comma = null;
-
-								// Section deduplication: if we're in notes array and this is a section
-								if (inNotesArray && skipChart)
-								{
-									var cacheKey = createSectionCacheKey(obj[objLayer]);
-									if (cacheKey != null && sectionCache.exists(cacheKey))
-									{
-										obj[objLayer--] = sectionCache.get(cacheKey);
-										return obj[objLayer + 1];
-									}
-									else if (cacheKey != null)
-									{
-										sectionCache.set(cacheKey, obj[objLayer]);
-									}
-								}
-
 								return obj[objLayer--];
 							case ':'.code:
 								if (field == null)
 									invalidChar();
 								var value = parseRec();
 								Reflect.setField(obj[objLayer], field, value);
-								if (inNotesArray && field != "sectionNotes")
-								{
-									sectionFields.set(field, value);
-								}
 								field = null;
 								comma = true;
 							case ','.code:
@@ -295,7 +266,6 @@ class SongJson
 						while (chrode == ' '.code || chrode == '\r'.code || chrode == '\n'.code || chrode == '\t'.code);
 
 						skipMode = true;
-						inNotesArray = true;
 						continue;
 					}
 					arr[++arrLayer] = [];
@@ -311,7 +281,6 @@ class SongJson
 								if (comma == false)
 									invalidChar();
 								comma = null;
-								inNotesArray = false;
 								return arr[arrLayer--];
 							case ','.code:
 								if (comma)
@@ -577,36 +546,4 @@ class SongJson
 
 	function invalidNumber(start:Int)
 		throw "Invalid number at position " + start + ": " + str.substr(start, pos - start);
-
-	// Create a cache key from section object (excluding sectionNotes)
-	function createSectionCacheKey(section:Dynamic):String
-	{
-		if (section == null) return null;
-
-		var keyParts:Array<String> = [];
-		var fields = Reflect.fields(section);
-
-		for (field in fields)
-		{
-			if (field == "sectionNotes") continue;
-
-			var value = Reflect.field(section, field);
-			var valueStr = switch (Type.typeof(value))
-			{
-				case TInt: Std.string(value);
-				case TFloat: Std.string(value);
-				case TClass(String): value;
-				case TBool: Std.string(value);
-				default: "";
-			}
-			if (valueStr != "")
-			{
-				keyParts.push('$field:$valueStr');
-			}
-		}
-
-		if (keyParts.length == 0) return null;
-		keyParts.sort(function(a, b) return Reflect.compare(a, b));
-		return keyParts.join("|");
-	}
 }

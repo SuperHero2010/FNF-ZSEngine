@@ -148,7 +148,7 @@ class MergeChartState extends MusicBeatState
 		add(fileDialog);
 		fileDialog.onComplete = onFileSelected;
 
-		var pythonScriptAlternative:PsychUIButton = new PsychUIButton(20, FlxG.height - 40, "Alternative Python Script", function() {
+		var pythonScriptAlternative:PsychUIButton = new PsychUIButton(100, FlxG.height - 40, "Alternative Python Script", function() {
 			FlxG.openURL("https://github.com/WMZS-Modding/Tools-Scripts/blob/main/src/merge_charts.py");
 		}, 120);
 		add(pythonScriptAlternative);

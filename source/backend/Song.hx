@@ -143,6 +143,7 @@ class Song
 		}
 
 		var content:String = "";
+
 		var file = sys.io.File.read(filePath);
 		try
 		{
