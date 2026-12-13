@@ -172,7 +172,6 @@ class NoteRGBExporterState extends MusicBeatState
         var result:Array<SpriteFrame> = [];
         if (!Paths.fileExists(xmlPath, TEXT)) return result;
 
-        trace('loadFramesFromXML: loading from $xmlPath');
         var xml:Xml = Xml.parse(Paths.getTextFromFile(xmlPath));
         var atlas = xml.firstElement();
         for (sub in atlas.elements()) {
@@ -185,13 +184,24 @@ class NoteRGBExporterState extends MusicBeatState
             };
             result.push(frame);
         }
-        trace('loadFramesFromXML: loaded ${result.length} frames');
         return result;
     }
 
+    var noteFrameCache:Map<String, SpriteFrame> = new Map();
+    var splashFrameCache:Map<String, SpriteFrame> = new Map();
+
     function findFrame(frames:Array<SpriteFrame>, name:String):SpriteFrame
     {
-        for (f in frames) if (f.name == name) return f;
+        if (name == null) return null;
+        var cache = frames == splashFrames ? splashFrameCache : noteFrameCache;
+        if (cache.exists(name)) return cache.get(name);
+        for (f in frames) {
+            if (f.name == name) {
+                cache.set(name, f);
+                return f;
+            }
+        }
+        cache.set(name, null);
         return null;
     }
 
@@ -215,17 +225,14 @@ class NoteRGBExporterState extends MusicBeatState
 
     function getSplashVariantFrames(frames:Array<SpriteFrame>, color:String):Array<String>
     {
-        trace('getSplashVariantFrames: color=$color, total frames=${frames.length}');
         var variantStrings:Array<String> = [];
         var setMap:Map<Int, Array<Int>> = new Map();
 
+        var regex = new EReg('note splash $color (\\d+)000(\\d+)', '');
         for (f in frames) {
-            trace('getSplashVariantFrames: checking frame name="${f.name}"');
-            var regex = ~/note splash $color (\d+)000(\d+)/;
             if (regex.match(f.name)) {
                 var setNum = Std.parseInt(regex.matched(1));
                 var frameNum = Std.parseInt(regex.matched(2));
-                trace('getSplashVariantFrames: matched! setNum=$setNum, frameNum=$frameNum');
 
                 if (!setMap.exists(setNum)) {
                     setMap.set(setNum, []);
@@ -248,7 +255,6 @@ class NoteRGBExporterState extends MusicBeatState
             }
         }
 
-        trace('getSplashVariantFrames: returning ${variantStrings.length} variants for color=$color');
         return variantStrings;
     }
 
@@ -275,14 +281,10 @@ class NoteRGBExporterState extends MusicBeatState
         for (i in 0...4) {
             var col = orderColors[i];
             var variantStrings = getSplashVariantFrames(splashFrames, col);
-            trace('Splash $i ($col): variantStrings = $variantStrings');
             splashVariantSets.push(variantStrings);
             var firstFrameName = variantStrings.length > 0 ? 'note splash ${col} ${variantStrings[0]}' : null;
-            trace('Splash $i ($col): firstFrameName = $firstFrameName');
             var f = findFrame(splashFrames, firstFrameName);
-            trace('Splash $i ($col): frame found = ${f != null}');
             var sp = makeSprite(f, splashBitmap, 0.35);
-            trace('Splash $i ($col): sprite created = ${sp != null}');
             if (sp == null) {
                 splashSprites.push(null);
                 splashExportButtons.push(null);
@@ -291,10 +293,8 @@ class NoteRGBExporterState extends MusicBeatState
             }
             sp.x = startX + i * cellW;
             sp.y = startY;
-            trace('Splash $i ($col): sprite position = (${sp.x}, ${sp.y}), visible = ${sp.visible}');
             add(sp);
             splashSprites.push(sp);
-            trace('Splash $i ($col): sprite added to scene');
 
             var lbl = new FlxText(startX + i * cellW, startY - 16, cellW, 'Splash ${orderDirs[i]}', 11);
             lbl.color = FlxColor.WHITE;
@@ -514,12 +514,12 @@ class NoteRGBExporterState extends MusicBeatState
             var gStep = new PsychUINumericStepper(stepX, baseY + 22, 1, defaultColors[1].green, 0, 255, 0);
             var bStep = new PsychUINumericStepper(stepX, baseY + 44, 1, defaultColors[2].blue, 0, 255, 0);
             rStep.name = 'r$i'; gStep.name = 'g$i'; bStep.name = 'b$i';
-            rStep.onChange = function(name:String, value:String) { trace('stepper r$i onChange: name=$name, value=$value'); updateObjectRGB(i); refreshUI(); };
-            gStep.onChange = function(name:String, value:String) { trace('stepper g$i onChange: name=$name, value=$value'); updateObjectRGB(i); refreshUI(); };
-            bStep.onChange = function(name:String, value:String) { trace('stepper b$i onChange: name=$name, value=$value'); updateObjectRGB(i); refreshUI(); };
-            rStep.onValueChange = function() { trace('stepper r$i onValueChange'); updateObjectRGB(i); refreshUI(); };
-            gStep.onValueChange = function() { trace('stepper g$i onValueChange'); updateObjectRGB(i); refreshUI(); };
-            bStep.onValueChange = function() { trace('stepper b$i onValueChange'); updateObjectRGB(i); refreshUI(); };
+            rStep.onChange = function(name:String, value:String) { updateObjectRGB(i); refreshUI(); };
+            gStep.onChange = function(name:String, value:String) { updateObjectRGB(i); refreshUI(); };
+            bStep.onChange = function(name:String, value:String) { updateObjectRGB(i); refreshUI(); };
+            rStep.onValueChange = function() { updateObjectRGB(i); refreshUI(); };
+            gStep.onValueChange = function() { updateObjectRGB(i); refreshUI(); };
+            bStep.onValueChange = function() { updateObjectRGB(i); refreshUI(); };
             add(rStep); add(gStep); add(bStep);
 
             rSteppers.push(rStep);
@@ -552,34 +552,28 @@ class NoteRGBExporterState extends MusicBeatState
 
     function updateObjectRGB(index:Int)
     {
-        var rVal:Int = Std.int(rSteppers[index].value);
-        var gVal:Int = Std.int(gSteppers[index].value);
-        var bVal:Int = Std.int(bSteppers[index].value);
-        trace('updateObjectRGB $index: RGB = ($rVal, $gVal, $bVal)');
-
         if (noteObjects[index] != null && noteObjects[index].rgbShader != null) {
             applySteppersToShader(noteObjects[index].rgbShader.parent.shader, index);
-            trace('updateObjectRGB $index: note shader updated');
         }
 
         if (sustainObjects[index] != null && sustainObjects[index].rgbShader != null) {
             applySteppersToShader(sustainObjects[index].rgbShader.parent.shader, index);
-            trace('updateObjectRGB $index: sustain shader updated');
         }
 
         if (strumObjects[index] != null && strumObjects[index].rgbShader != null) {
             applySteppersToShader(strumObjects[index].rgbShader.parent.shader, index);
-            trace('updateObjectRGB $index: strum shader updated');
         }
 
         if (splashObjects[index] != null && splashObjects[index].rgbShader != null) {
             applySteppersToShader(splashObjects[index].rgbShader.shader, index);
-            trace('updateObjectRGB $index: splash shader updated');
         }
 
         dirtyFlags[index] = true;
-        trace('updateObjectRGB $index: dirtyFlags[$index] = true');
     }
+
+    var lastSplashIdxs:Array<Int> = [-1, -1, -1, -1];
+    var lastConfirmIdx:Int = -1;
+    var lastStrumIdx:Int = -1;
 
     override function update(elapsed:Float)
     {
@@ -587,12 +581,19 @@ class NoteRGBExporterState extends MusicBeatState
 
         splashAnimTime += elapsed;
         var confirmIdx:Int = Std.int(splashAnimTime * 24) % 4;
+        var confirmChanged:Bool = confirmIdx != lastConfirmIdx;
+        lastConfirmIdx = confirmIdx;
 
         for (i in 0...4) {
             var col = orderColors[i];
             var variantCount = splashVariantSets[i].length;
             if (variantCount == 0) continue;
             var splashIdx:Int = Std.int(splashAnimTime * 24) % variantCount;
+            var splashChanged:Bool = splashIdx != lastSplashIdxs[i];
+            lastSplashIdxs[i] = splashIdx;
+
+            if (!splashChanged && !dirtyFlags[i]) continue;
+
             var name = 'note splash ${col} ${splashVariantSets[i][splashIdx]}';
             var f = findFrame(splashFrames, name);
             if (f == null) continue;
@@ -608,12 +609,14 @@ class NoteRGBExporterState extends MusicBeatState
                 var gVec = splashObjects[i].rgbShader.shader.g.value;
                 var bVec = splashObjects[i].rgbShader.shader.b.value;
                 var multVal = splashObjects[i].rgbShader.shader.mult.value[0];
-                trace('update: splash $i applying RGB blend: r=${rVec[0]}, g=${gVec[0]}, b=${bVec[0]}, mult=$multVal');
                 applyRGBBlendFromVectors(sp.graphic.bitmap, rVec, gVec, bVec, multVal);
             }
+            dirtyFlags[i] = false;
         }
 
         for (i in 0...4) {
+            if (!confirmChanged && !dirtyFlags[i]) continue;
+
             var dir = orderDirLower[i];
             var name = '${dir} confirm000$confirmIdx';
             var f = findFrame(noteFrames, name);
@@ -630,15 +633,19 @@ class NoteRGBExporterState extends MusicBeatState
                 var gVec = noteObjects[i].rgbShader.parent.shader.g.value;
                 var bVec = noteObjects[i].rgbShader.parent.shader.b.value;
                 var multVal = noteObjects[i].rgbShader.parent.shader.mult.value[0];
-                trace('update: confirm $i applying RGB blend: r=${rVec[0]}, g=${gVec[0]}, b=${bVec[0]}, mult=$multVal');
                 applyRGBBlendFromVectors(sp.graphic.bitmap, rVec, gVec, bVec, multVal);
             }
+            dirtyFlags[i] = false;
         }
 
         strumAnimTime += elapsed;
         var strumIdx:Int = Std.int(strumAnimTime * 24) % 4;
+        var strumChanged:Bool = strumIdx != lastStrumIdx;
+        lastStrumIdx = strumIdx;
 
         for (i in 0...4) {
+            if (!strumChanged && !dirtyFlags[i]) continue;
+
             var dir = orderDirLower[i];
             var name = '${dir} press000$strumIdx';
             var f = findFrame(noteFrames, name);
@@ -655,9 +662,9 @@ class NoteRGBExporterState extends MusicBeatState
                 var gVec = strumObjects[i].rgbShader.parent.shader.g.value;
                 var bVec = strumObjects[i].rgbShader.parent.shader.b.value;
                 var multVal = strumObjects[i].rgbShader.parent.shader.mult.value[0];
-                trace('update: strum $i applying RGB blend: r=${rVec[0]}, g=${gVec[0]}, b=${bVec[0]}, mult=$multVal');
                 applyRGBBlendFromVectors(sp.graphic.bitmap, rVec, gVec, bVec, multVal);
             }
+            dirtyFlags[i] = false;
         }
 
         if (FlxG.keys.justPressed.ESCAPE) {
@@ -667,9 +674,7 @@ class NoteRGBExporterState extends MusicBeatState
 
     function refreshUI(?name:String, ?value:String)
     {
-        trace('refreshUI: called, name=$name, value=$value, disableNoteRGB=$disableNoteRGB');
         for (i in 0...4) {
-            trace('refreshUI: processing index $i, dirtyFlags[$i]=${dirtyFlags[i]}');
             if (noteSprites[i] != null && noteSprites[i].graphic != null) {
                 var col = orderColors[i];
                 var f = findFrame(noteFrames, '${col}0000');
@@ -681,10 +686,7 @@ class NoteRGBExporterState extends MusicBeatState
                         var gVec = noteObjects[i].rgbShader.parent.shader.g.value;
                         var bVec = noteObjects[i].rgbShader.parent.shader.b.value;
                         var multVal = noteObjects[i].rgbShader.parent.shader.mult.value[0];
-                        trace('refreshUI: note $i applying RGB blend: r=${rVec[0]}, g=${gVec[0]}, b=${bVec[0]}, mult=$multVal');
                         applyRGBBlendFromVectors(noteSprites[i].graphic.bitmap, rVec, gVec, bVec, multVal);
-                    } else {
-                        trace('refreshUI: note $i skipping RGB blend (disableNoteRGB=$disableNoteRGB, noteObjects[i]=${noteObjects[i] != null}, rgbShader=${noteObjects[i] != null && noteObjects[i].rgbShader != null})');
                     }
                 }
             }
@@ -700,7 +702,6 @@ class NoteRGBExporterState extends MusicBeatState
                         var gVec = sustainObjects[i].rgbShader.parent.shader.g.value;
                         var bVec = sustainObjects[i].rgbShader.parent.shader.b.value;
                         var multVal = sustainObjects[i].rgbShader.parent.shader.mult.value[0];
-                        trace('refreshUI: sustain $i applying RGB blend: r=${rVec[0]}, g=${gVec[0]}, b=${bVec[0]}, mult=$multVal');
                         applyRGBBlendFromVectors(sustainSprites[i].graphic.bitmap, rVec, gVec, bVec, multVal);
                     }
                 }
@@ -717,7 +718,6 @@ class NoteRGBExporterState extends MusicBeatState
                         var gVec = sustainObjects[i].rgbShader.parent.shader.g.value;
                         var bVec = sustainObjects[i].rgbShader.parent.shader.b.value;
                         var multVal = sustainObjects[i].rgbShader.parent.shader.mult.value[0];
-                        trace('refreshUI: sustainEnd $i applying RGB blend: r=${rVec[0]}, g=${gVec[0]}, b=${bVec[0]}, mult=$multVal');
                         applyRGBBlendFromVectors(sustainEndSprites[i].graphic.bitmap, rVec, gVec, bVec, multVal);
                     }
                 }
@@ -727,73 +727,36 @@ class NoteRGBExporterState extends MusicBeatState
         }
     }
 
-    function applyRGBBlend(bitmap:BitmapData, r:FlxColor, g:FlxColor, b:FlxColor, mult:Float = 1.0):Void
-    {
-        var rv = [r.redFloat, r.greenFloat, r.blueFloat];
-        var gv = [g.redFloat, g.greenFloat, g.blueFloat];
-        var bv = [b.redFloat, b.greenFloat, b.blueFloat];
-
-        var multClamped:Float = Math.max(0.0, Math.min(1.0, mult));
-
-        for (x in 0...bitmap.width) {
-            for (y in 0...bitmap.height) {
-                var pixel:Int = bitmap.getPixel32(x, y);
-                var alpha:Int = (pixel >> 24) & 0xFF;
-                if (alpha == 0 || multClamped == 0.0) continue;
-
-                var origR:Float = ((pixel >> 16) & 0xFF) / 255.0;
-                var origG:Float = ((pixel >> 8) & 0xFF) / 255.0;
-                var origB:Float = (pixel & 0xFF) / 255.0;
-
-                var newR:Float = Math.min(origR * rv[0] + origG * gv[0] + origB * bv[0], 1.0);
-                var newG:Float = Math.min(origR * rv[1] + origG * gv[1] + origB * bv[1], 1.0);
-                var newB:Float = Math.min(origR * rv[2] + origG * gv[2] + origB * bv[2], 1.0);
-
-                var finalR:Float = origR * (1.0 - multClamped) + newR * multClamped;
-                var finalG:Float = origG * (1.0 - multClamped) + newG * multClamped;
-                var finalB:Float = origB * (1.0 - multClamped) + newB * multClamped;
-
-                var red:Int = Std.int(Math.min(finalR, 1.0) * 255);
-                var green:Int = Std.int(Math.min(finalG, 1.0) * 255);
-                var blue:Int = Std.int(Math.min(finalB, 1.0) * 255);
-
-                bitmap.setPixel32(x, y, (alpha << 24) | (red << 16) | (green << 8) | blue);
-            }
-        }
-    }
-
     function applyRGBBlendFromVectors(bitmap:BitmapData, rVec:Array<Float>, gVec:Array<Float>, bVec:Array<Float>, mult:Float = 1.0):Void
     {
-        trace('applyRGBBlendFromVectors: called, rVec=$rVec, gVec=$gVec, bVec=$bVec, mult=$mult');
-        if (rVec == null || gVec == null || bVec == null) {
-            trace('applyRGBBlendFromVectors: null vector detected, returning');
-            return;
-        }
-        if (rVec.length < 3 || gVec.length < 3 || bVec.length < 3) {
-            trace('applyRGBBlendFromVectors: vector length too short, returning');
-            return;
-        }
+        if (rVec == null || gVec == null || bVec == null) return;
+        if (rVec.length < 3 || gVec.length < 3 || bVec.length < 3) return;
 
         var multClamped:Float = Math.max(0.0, Math.min(1.0, mult));
-        trace('applyRGBBlendFromVectors: processing ${bitmap.width}x${bitmap.height} bitmap, multClamped=$multClamped');
+        if (multClamped == 0.0) return;
+
+        var invMult:Float = 1.0 - multClamped;
+        var r0:Float = rVec[0]; var r1:Float = rVec[1]; var r2:Float = rVec[2];
+        var g0:Float = gVec[0]; var g1:Float = gVec[1]; var g2:Float = gVec[2];
+        var b0:Float = bVec[0]; var b1:Float = bVec[1]; var b2:Float = bVec[2];
 
         for (x in 0...bitmap.width) {
             for (y in 0...bitmap.height) {
                 var pixel:Int = bitmap.getPixel32(x, y);
                 var alpha:Int = (pixel >> 24) & 0xFF;
-                if (alpha == 0 || multClamped == 0.0) continue;
+                if (alpha == 0) continue;
 
                 var origR:Float = ((pixel >> 16) & 0xFF) / 255.0;
                 var origG:Float = ((pixel >> 8) & 0xFF) / 255.0;
                 var origB:Float = (pixel & 0xFF) / 255.0;
 
-                var newR:Float = Math.min(origR * rVec[0] + origG * gVec[0] + origB * bVec[0], 1.0);
-                var newG:Float = Math.min(origR * rVec[1] + origG * gVec[1] + origB * bVec[1], 1.0);
-                var newB:Float = Math.min(origR * rVec[2] + origG * gVec[2] + origB * bVec[2], 1.0);
+                var newR:Float = Math.min(origR * r0 + origG * g0 + origB * b0, 1.0);
+                var newG:Float = Math.min(origR * r1 + origG * g1 + origB * b1, 1.0);
+                var newB:Float = Math.min(origR * r2 + origG * g2 + origB * b2, 1.0);
 
-                var finalR:Float = origR * (1.0 - multClamped) + newR * multClamped;
-                var finalG:Float = origG * (1.0 - multClamped) + newG * multClamped;
-                var finalB:Float = origB * (1.0 - multClamped) + newB * multClamped;
+                var finalR:Float = origR * invMult + newR * multClamped;
+                var finalG:Float = origG * invMult + newG * multClamped;
+                var finalB:Float = origB * invMult + newB * multClamped;
 
                 var red:Int = Std.int(Math.min(finalR, 1.0) * 255);
                 var green:Int = Std.int(Math.min(finalG, 1.0) * 255);
