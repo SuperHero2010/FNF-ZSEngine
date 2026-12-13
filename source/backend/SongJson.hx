@@ -27,6 +27,7 @@ package backend;
 
 import flixel.math.FlxMath;
 import haxe.Timer;
+import haxe.ds.Vector;
 
 class SongJson
 {
@@ -45,9 +46,12 @@ class SongJson
 	{
 		this.str = str;
 		this.pos = 0;
+		this.bracketMode = 0;
 	}
 
 	var prepareSkipMode:Bool = false;
+	var skipMode:Bool = false;
+	var skipDone:Bool = false;
 
 	function doParse():Dynamic
 	{
@@ -85,6 +89,10 @@ class SongJson
 	var comma:Null<Bool> = null;
 	var save:Int = 0;
 
+	var bracketMode:Int = 0;
+	var b_p:Vector<Null<Int>> = new Vector<Null<Int>>(4, null);
+	var b_s:Vector<Null<Int>> = new Vector<Null<Int>>(4, null);
+	final skipPattern:String = "[]{}";
 
 	var objLayer:Int = -1;
 	var obj:Array<Dynamic> = [];
@@ -103,6 +111,65 @@ class SongJson
 			if (arr[arrLayer + 1] != null)
 				arr[arrLayer + 1] == null;
 			c = nextChar();
+			if (skipMode)
+			{
+				showProgress();
+
+				for (i in 0...b_s.length)
+				{
+					b_p[i] = b_s[i] ?? str.indexOf(skipPattern.charAt(i), pos - 1);
+					b_s[i] = str.indexOf(skipPattern.charAt(i), pos);
+					if (b_s[i] == -1)
+						b_s[i] = null;
+				}
+
+				if (b_s[2] < b_s[3])
+				{
+					bracketMode = 0;
+					if (b_s[1] < b_s[2])
+						bracketMode = 2;
+				}
+				else if (b_s[2] == null || b_s[3] < b_s[2])
+				{
+					bracketMode = 1;
+					if (b_s[2] == null)
+					{
+						if (b_p[3] < b_s[1])
+							bracketMode = 2;
+					}
+				}
+
+				if (b_s[1] != null && (b_s[2] != null || b_s[3] != null))
+				{
+					switch (bracketMode)
+					{
+						case 0, 1:
+							pos = FlxMath.minInt(b_s[2] ?? b_s[3] ?? pos, b_s[3] ?? b_s[2] ?? pos);
+						case 2:
+							pos = b_s[1] ?? pos;
+					}
+				}
+				c = nextChar();
+				--pos;
+
+				if (bracketMode == 2)
+				{
+					prepareSkipMode = skipMode = false;
+					++pos;
+					comma = true;
+					skipDone = true;
+				}
+
+				if (pos > str.length)
+				{
+					prepareSkipMode = skipMode = false;
+				}
+
+				if (skipDone)
+					return [];
+				continue;
+			}
+
 			switch (c)
 			{
 				case ' '.code, '\r'.code, '\n'.code, '\t'.code:
@@ -125,8 +192,7 @@ class SongJson
 							case ':'.code:
 								if (field == null)
 									invalidChar();
-								var value = parseRec();
-								Reflect.setField(obj[objLayer], field, value);
+								Reflect.setField(obj[objLayer], field, parseRec());
 								field = null;
 								comma = true;
 							case ','.code:
@@ -147,33 +213,24 @@ class SongJson
 				case '['.code:
 					if (prepareSkipMode)
 					{
-						prepareSkipMode = false;
-						var depth = 1;
-						var inStr = false;
-						var esc = false;
-						while (pos < str.length)
+						var chrode:Int = 0;
+
+						do
 						{
-							var ch = StringTools.fastCodeAt(str, pos);
-							pos++;
-							if (inStr)
+							chrode = nextChar();
+							if (chrode == ']'.code)
 							{
-								if (esc) esc = false;
-								else if (ch == '\\'.code) esc = true;
-								else if (ch == '"'.code) inStr = false;
-							}
-							else
-							{
-								if (ch == '"'.code) inStr = true;
-								else if (ch == '['.code || ch == '{'.code) depth++;
-								else if (ch == ']'.code || ch == '}'.code)
-								{
-									depth--;
-									if (depth == 0) break;
-								}
+								if (comma == false)
+									invalidChar();
+								comma = null;
+								prepareSkipMode = false;
+								return [];
 							}
 						}
-						comma = null;
-						return [];
+						while (chrode == ' '.code || chrode == '\r'.code || chrode == '\n'.code || chrode == '\t'.code);
+
+						skipMode = true;
+						continue;
 					}
 					arr[++arrLayer] = [];
 					comma = null;
