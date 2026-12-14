@@ -2323,38 +2323,15 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		}
 
 		// Create new notes from section data
-		var newNotes:Array<MetaNote> = [];
 		for (noteData in sec.sectionNotes)
 		{
 			if(noteData != null && noteData.length >= 3 && noteData[1] >= 0)
 			{
-				newNotes.push(createNote(noteData, curSec));
+				notes.push(createNote(noteData, curSec));
 			}
 		}
 
-		// OPTIMIZED: Merge sorted arrays instead of full sort
-		if (newNotes.length > 0)
-		{
-			if (notes.length == 0)
-			{
-				notes = newNotes;
-			}
-			else
-			{
-				var merged:Array<MetaNote> = [];
-				var a:Int = 0, b:Int = 0;
-				while(a < notes.length && b < newNotes.length)
-				{
-					if(notes[a].strumTime < newNotes[b].strumTime)
-						merged.push(notes[a++]);
-					else
-						merged.push(newNotes[b++]);
-				}
-				while(a < notes.length) merged.push(notes[a++]);
-				while(b < newNotes.length) merged.push(newNotes[b++]);
-				notes = merged;
-			}
-		}
+		notes.sort(PlayState.sortByTime);
 
 		// Only reload if section has significant notes
 		if (sec.sectionNotes.length > 1000)
@@ -3720,7 +3697,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		var tab_group = mainBox.getTab('Section').menu;
 		var objX = 10;
 		var objY = 10;
-		function copyNotesOnSection(?secOff:Int = 0, ?showMessage:Bool = true) //Used on "Copy Section" and "Copy Last Section" buttons
+		function copyNotesOnSection(?secOff:Int = 0, ?showMessage:Bool = true, ?saveClipboard:Bool = true) //Used on "Copy Section" and "Copy Last Section" buttons
 		{
 			var curSectionTime:Null<Float> = cachedSectionTimes[curSec - secOff];
 			if(curSectionTime == null)
@@ -3783,7 +3760,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				if(str.length > 0) showOutput(str);
 			}
 
-			if (copiedNotes.length > 0 || copiedEvents.length > 0) {
+			if (saveClipboard && (copiedNotes.length > 0 || copiedEvents.length > 0)) {
 				var filePath = saveClipboardToFile(copiedNotes, copiedEvents);
 				trace('Clipboard saved: ' + filePath);
 			}
@@ -4293,7 +4270,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				return;
 			}
 
-			copyNotesOnSection(lastCount, false);
+			copyNotesOnSection(lastCount, false, false);
 
 			if (copiedNotes.length == 0 && copiedEvents.length == 0)
 			{
@@ -4331,41 +4308,11 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			if (sourceNotes.length > 30000) cpp.vm.Gc.enable(true);
 			#end
 
-			updateChartData();
-
-			// Create all MetaNote objects after batch paste is complete
-			var allNotesData:Array<Array<Dynamic>> = [];
-			var allEventsData:Array<Array<Dynamic>> = [];
-			for (secNum in curSec...(curSec + nextCount * repeatTimes))
+			if (notes.length > 0 || events.length > 0)
 			{
-				if (secNum >= PlayState.SONG.notes.length) break;
-				var section = PlayState.SONG.notes[secNum];
-				if (section != null && section.sectionNotes != null)
-				{
-					for (noteData in section.sectionNotes)
-					{
-						if (noteData == null) continue;
-						if (noteData.length > 1 && Std.isOfType(noteData[1], Array))
-							allEventsData.push(noteData);
-						else
-							allNotesData.push(noteData);
-					}
-				}
+				notes.sort(PlayState.sortByTime);
+				events.sort(PlayState.sortByTime);
 			}
-
-			for (noteData in allNotesData)
-			{
-				var createdNote = createNote(noteData);
-				notes.push(createdNote);
-			}
-			for (eventData in allEventsData)
-			{
-				var createdEvent = createEvent(eventData);
-				events.push(createdEvent);
-			}
-
-			notes.sort(PlayState.sortByTime);
-			events.sort(PlayState.sortByTime);
 
 			var finalSection:Int = curSec + (nextCount * repeatTimes);
 			if (finalSection >= PlayState.SONG.notes.length) finalSection = PlayState.SONG.notes.length - 1;
@@ -4385,8 +4332,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		tab_group.add(CopyNextSection);
 		tab_group.add(CopyTimes);
 		tab_group.add(CopyMultiSection);
-		tab_group.add(new FlxText(objX, objY + 85, 0, 'From:'));
-		tab_group.add(new FlxText(objX, objY + 105, 0, 'To:'));
+		tab_group.add(new FlxText(objX, objY + 85, 0, 'Previous:'));
+		tab_group.add(new FlxText(objX, objY + 105, 0, 'Next:'));
 		tab_group.add(new FlxText(objX, objY + 125, 0, 'Times:'));
 	}
 
@@ -4549,16 +4496,13 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				newNotesData.push(dataCopy);
 			}
 
-			if (!skipReload)
-			{
-				targetSection.sectionNotes = targetSection.sectionNotes.concat(newNotesData);
+			targetSection.sectionNotes = targetSection.sectionNotes.concat(newNotesData);
 
-				for (noteData in newNotesData)
-				{
-					var createdNote = createNote(noteData, curSec);
-					notes.push(createdNote);
-					pushedNotes.push(createdNote);
-				}
+			for (noteData in newNotesData)
+			{
+				var createdNote = createNote(noteData, curSec);
+				notes.push(createdNote);
+				pushedNotes.push(createdNote);
 			}
 		}
 
@@ -4572,16 +4516,13 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				newEventsData.push(dataCopy);
 			}
 
-			if (!skipReload)
-			{
-				targetSection.sectionNotes = targetSection.sectionNotes.concat(newEventsData);
+			targetSection.sectionNotes = targetSection.sectionNotes.concat(newEventsData);
 
-				for (eventData in newEventsData)
-				{
-					var createdEvent = createEvent(eventData);
-					events.push(createdEvent);
-					pushedNotes.push(createdEvent);
-				}
+			for (eventData in newEventsData)
+			{
+				var createdEvent = createEvent(eventData);
+				events.push(createdEvent);
+				pushedNotes.push(createdEvent);
 			}
 		}
 
@@ -4594,13 +4535,6 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			}
 
 			loadSection();
-		}
-		else
-		{
-			if (newNotesData.length > 0)
-				targetSection.sectionNotes = targetSection.sectionNotes.concat(newNotesData);
-			if (newEventsData.length > 0)
-				targetSection.sectionNotes = targetSection.sectionNotes.concat(newEventsData);
 		}
 
 		if(showMessage && !skipReload)
@@ -4844,6 +4778,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		var shrinkNotesButton:PsychUIButton = new PsychUIButton(objX, doubleShrinker.y + 30, "Stretch Notes", function()
 		{
+			syncCurrentSectionNotes();
 			var sec = getCurChartSection();
 			if(sec == null || sec.sectionNotes == null) return;
 
@@ -4877,6 +4812,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		var shiftNotesButton:PsychUIButton = new PsychUIButton(objX, stepperShiftSteps.y + 20, "Shift Notes", function()
 		{
+			syncCurrentSectionNotes();
 			var sec = getCurChartSection();
 			if(sec == null || sec.sectionNotes == null) return;
 
@@ -4897,6 +4833,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		var dupeNotesButton:PsychUIButton = new PsychUIButton(objX, stepperDuplicateAmount.y + 20, "Duplicate Notes", function()
 		{
+			syncCurrentSectionNotes();
 			var sec = getCurChartSection();
 			if(sec == null || sec.sectionNotes == null) return;
 
@@ -4904,10 +4841,13 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			cpp.vm.Gc.run(true);
 
 			var totalNewNotes:Int = Std.int(stepperDuplicateAmount.value) * sec.sectionNotes.length;
-			if (totalNewNotes > 1000000) {
+			if (totalNewNotes > 500000) {
 				cpp.vm.Gc.enable(false);
 			}
 			#end
+
+			var startTime = haxe.Timer.stamp();
+			trace('Starting duplication...');
 
 			var copiedNotes:Array<Dynamic> = [];
 			for (i in 0...sec.sectionNotes.length)
@@ -4924,31 +4864,101 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			}
 
 			var duplicateAmount:Int = Std.int(stepperDuplicateAmount.value);
-			var shiftAmount:Float = (stepperShiftSteps.value) * (15000/Conductor.bpm);
-			var copiedLength:Int = copiedNotes.length;
-			var totalNewNotes:Int = copiedLength * duplicateAmount;
+			var shiftStep:Float = (stepperShiftSteps.value) * (15000 / Conductor.bpm);
+			var finalNoteCount:Int = sec.sectionNotes.length + (copiedNotes.length * duplicateAmount);
+			var totalNewNotes:Int = copiedNotes.length * duplicateAmount;
 
-			var newNotes:Array<Array<Dynamic>> = [for (i in 0...totalNewNotes) null];
+			trace('Generating ' + totalNewNotes + ' notes...');
 
-			var index:Int = 0;
-			for (_i in 1...duplicateAmount + 1)
+			var copyCount:Int = copiedNotes.length;
+			var lastProgress:Int = 0;
+
+			// Use chunking only for massive operations to prevent OOM
+			var useChunking:Bool = totalNewNotes > 500000;
+
+			if (useChunking)
 			{
-				var timeOffset:Float = shiftAmount * _i;
-				for (i in 0...copiedLength)
-				{
-					if(copiedNotes[i] == null || copiedNotes[i].length < 3) continue;
+				// Chunked processing
+				var chunkSize:Int = 2000;
+				var chunks:Int = Math.ceil(totalNewNotes / chunkSize);
 
-					var original = copiedNotes[i];
-					var newNote:Array<Dynamic> = [original[0], original[1], original[2]];
-					if(original.length > 3) newNote.push(original[3]);
-					newNote[0] += timeOffset;
-					newNotes[index++] = newNote;
+				for (chunk in 0...chunks)
+				{
+					var startIdx:Int = chunk * chunkSize;
+					var endIdx:Int = Std.int(Math.min(startIdx + chunkSize, totalNewNotes));
+
+					var chunkNotes:Array<Array<Dynamic>> = [for (i in 0...(endIdx - startIdx)) null];
+
+					var chunkIdx:Int = 0;
+					for (i in startIdx...endIdx)
+					{
+						var copyIndex:Int = i % copyCount;
+						var offsetMultiplier:Int = Math.floor(i / copyCount) + 1;
+
+						var original = copiedNotes[copyIndex];
+						var newNote:Array<Dynamic> = [original[0], original[1], original[2]];
+						if(original.length > 3) newNote.push(original[3]);
+						newNote[0] += shiftStep * offsetMultiplier;
+						chunkNotes[chunkIdx++] = newNote;
+					}
+
+					// Loop push instead of concat (faster)
+					for (note in chunkNotes)
+					{
+						sec.sectionNotes.push(note);
+					}
+
+					chunkNotes = null;
+
+					if (chunk % 5 == 0 && chunk > 0)
+					{
+						#if cpp
+						cpp.vm.Gc.enable(true);
+						cpp.vm.Gc.enable(false);
+						#end
+					}
+
+					var percent:Int = Std.int((endIdx / totalNewNotes) * 100);
+					if (percent >= lastProgress + 5)
+					{
+						lastProgress = percent;
+						if (Main.isConsoleAvailable) Sys.stdout().writeString('\x1b[0GDuplicating... $percent %');
+					}
 				}
 			}
+			else
+			{
+				// Fast path with pre-allocation
+				var newNotes:Array<Array<Dynamic>> = [for (i in 0...totalNewNotes) null];
 
-			sec.sectionNotes = sec.sectionNotes.concat(newNotes);
+				var index:Int = 0;
+				for (_i in 1...duplicateAmount + 1)
+				{
+					var timeOffset:Float = shiftStep * _i;
+					for (i in 0...copyCount)
+					{
+						if(copiedNotes[i] == null || copiedNotes[i].length < 3) continue;
 
-			newNotes = null;
+						var original = copiedNotes[i];
+						var newNote:Array<Dynamic> = [original[0], original[1], original[2]];
+						if(original.length > 3) newNote.push(original[3]);
+						newNote[0] += timeOffset;
+						newNotes[index++] = newNote;
+					}
+				}
+
+				// Loop push instead of concat (faster)
+				for (note in newNotes)
+				{
+					sec.sectionNotes.push(note);
+				}
+
+				newNotes = null;
+			}
+
+			copiedNotes = null;
+
+			trace('Added ' + totalNewNotes + ' notes in ' + (haxe.Timer.stamp() - startTime) + ' seconds');
 
 			sec.sectionNotes.length <= 30000 ? updateCurrentSectionNotes() : jumpNextSection();
 
@@ -4957,7 +4967,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			cpp.vm.Gc.run(true);
 			#end
 
-			showOutput('Duplicated ' + totalNewNotes + ' notes');
+			showOutput('Successfully duplicated ' + totalNewNotes + ' notes!');
+			trace('Duplication complete');
 		});
 
 		tab_group.add(check_stackActive);
@@ -6341,6 +6352,22 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		PlayState.SONG.events = [];
 		for (event in events)
 			PlayState.SONG.events.push(event.songData);
+	}
+
+	function syncCurrentSectionNotes()
+	{
+		var sec = getCurChartSection();
+		if(sec == null) return;
+
+		var minTime:Float = getMinNoteTime(curSec);
+		var maxTime:Float = getMaxNoteTime(curSec);
+
+		sec.sectionNotes = [];
+		for (note in notes)
+		{
+			if(note != null && note.strumTime >= minTime && note.strumTime < maxTime)
+				sec.sectionNotes.push(note.songData);
+		}
 	}
 
 	function saveChart(canQuickSave:Bool = true)
