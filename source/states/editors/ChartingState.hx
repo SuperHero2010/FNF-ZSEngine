@@ -2323,15 +2323,42 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		}
 
 		// Create new notes from section data
+		var newNotes:Array<MetaNote> = [];
 		for (noteData in sec.sectionNotes)
 		{
 			if(noteData != null && noteData.length >= 3 && noteData[1] >= 0)
 			{
-				notes.push(createNote(noteData, curSec));
+				newNotes.push(createNote(noteData, curSec));
 			}
 		}
 
-		notes.sort(PlayState.sortByTime);
+		// Sort new notes (small array - current section only)
+		if (newNotes.length > 1)
+			newNotes.sort(PlayState.sortByTime);
+
+		// Merge sorted arrays (O(n) instead of O(n log n) full sort)
+		if (newNotes.length > 0)
+		{
+			if (notes.length == 0)
+			{
+				notes = newNotes;
+			}
+			else
+			{
+				var merged:Array<MetaNote> = [];
+				var a:Int = 0, b:Int = 0;
+				while(a < notes.length && b < newNotes.length)
+				{
+					if(notes[a].strumTime < newNotes[b].strumTime)
+						merged.push(notes[a++]);
+					else
+						merged.push(newNotes[b++]);
+				}
+				while(a < notes.length) merged.push(notes[a++]);
+				while(b < newNotes.length) merged.push(newNotes[b++]);
+				notes = merged;
+			}
+		}
 
 		// Only reload if section has significant notes
 		if (sec.sectionNotes.length > 1000)
@@ -2376,6 +2403,10 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			}
 		}
 
+		// Sort new notes before merge (sectionNotes order is not guaranteed sorted)
+		if (newNotes.length > 1)
+			newNotes.sort(PlayState.sortByTime);
+
 		// OPTIMIZATION 4: Merge sorted arrays (faster than full sort)
 		if (newNotes.length > 0)
 		{
@@ -2402,14 +2433,70 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			}
 		}
 
-		// OPTIMIZATION 5: Update positions for visible notes
-		for (note in notes)
+		forceDataUpdate = true;
+	}
+
+	function updateCurrentSectionNotesDataOnly()
+	{
+		var sec = getCurChartSection();
+		if(sec == null) return;
+
+		var minTime:Float = getMinNoteTime(curSec);
+		var maxTime:Float = getMaxNoteTime(curSec);
+
+		// Single-pass backwards removal (O(n))
+		var i:Int = notes.length - 1;
+		while(i >= 0)
 		{
-			if(note != null && note.visible)
-				positionNoteYOnTime(note, curSec);
+			var note = notes[i];
+			if(note != null && !note.isEvent && note.strumTime >= minTime && note.strumTime < maxTime)
+			{
+				notes.splice(i, 1);
+				note.destroy();
+			}
+			i--;
+		}
+
+		// Create new notes from section data
+		var newNotes:Array<MetaNote> = [];
+		for (noteData in sec.sectionNotes)
+		{
+			if(noteData != null && noteData.length >= 3 && noteData[1] >= 0)
+			{
+				newNotes.push(createNote(noteData, curSec));
+			}
+		}
+
+		// Sort new notes (small array - current section only)
+		if (newNotes.length > 1)
+			newNotes.sort(PlayState.sortByTime);
+
+		// Merge sorted arrays (O(n) instead of O(n log n) full sort)
+		if (newNotes.length > 0)
+		{
+			if (notes.length == 0)
+			{
+				notes = newNotes;
+			}
+			else
+			{
+				var merged:Array<MetaNote> = [];
+				var a:Int = 0, b:Int = 0;
+				while(a < notes.length && b < newNotes.length)
+				{
+					if(notes[a].strumTime < newNotes[b].strumTime)
+						merged.push(notes[a++]);
+					else
+						merged.push(newNotes[b++]);
+				}
+				while(a < notes.length) merged.push(notes[a++]);
+				while(b < newNotes.length) merged.push(newNotes[b++]);
+				notes = merged;
+			}
 		}
 
 		forceDataUpdate = true;
+		// NO softReloadNotes, NO position updates - caller handles rendering
 	}
 
 	function updateCurrentSectionNotesNoSectionNotes()
@@ -2768,7 +2855,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		}
 	}
 
-	function loadSection(?sec:Null<Int> = null)
+	function loadSection(?sec:Null<Int> = null, ?binarySoft:Bool = false)
 	{
 		if(sec != null) curSec = sec;
 		curSec = Std.int(FlxMath.bound(curSec, 0, PlayState.SONG.notes.length-1));
@@ -2802,7 +2889,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		eventLockOverlay.scale.y = hei;
 		eventLockOverlay.updateHitbox();
 
-		softReloadNotes();
+		if (!binarySoft) softReloadNotes();
+		else softReloadNotes(false, binarySoft);
 		updateHeads();
 
 		var sec = getCurChartSection();
@@ -2826,7 +2914,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		updateWaveform();
 	}
 
-	function softReloadNotes(onlyCurrent:Bool = false)
+	function softReloadNotes(?onlyCurrent:Bool = false, ?binarySoft:Bool = false)
 	{
 		if(!onlyCurrent) behindRenderedNotes.clear();
 		curRenderedNotes.clear();
@@ -2847,17 +2935,108 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		sectionFirstNoteID = 0;
 		sectionFirstEventID = 0;
 
+		// Binary search for section boundaries when notes array is large and sorted
+		var startIdx:Int = 0;
+		var endIdx:Int = notes.length;
+		if (binarySoft && notes.length > 1000)
+		{
+			// Find first note >= minTime
+			var lo:Int = 0;
+			var hi:Int = notes.length - 1;
+			while (lo <= hi)
+			{
+				var mid:Int = (lo + hi) >> 1;
+				var note = notes[mid];
+				if (note != null && note.strumTime >= minTime)
+				{
+					startIdx = mid;
+					hi = mid - 1;
+				}
+				else lo = mid + 1;
+			}
+
+			// Find first note >= maxTime
+			lo = startIdx;
+			hi = notes.length - 1;
+			while (lo <= hi)
+			{
+				var mid:Int = (lo + hi) >> 1;
+				var note = notes[mid];
+				if (note != null && note.strumTime < maxTime)
+				{
+					endIdx = mid + 1;
+					lo = mid + 1;
+				}
+				else hi = mid - 1;
+			}
+		}
+
 		if(skipFullRender)
 		{
 			var visibleTimeRange:Float = 5000;
 			var minVisibleTime:Float = Conductor.songPosition - visibleTimeRange;
 			var maxVisibleTime:Float = Conductor.songPosition + visibleTimeRange;
 
-			for (num => note in notes)
+			if (binarySoft && notes.length > 1000)
 			{
-				if(note != null && curSecFilter(note))
+				// Only iterate notes in section range
+				for (num in startIdx...endIdx)
 				{
-					if(note.strumTime >= minVisibleTime && note.strumTime <= maxVisibleTime)
+					var note = notes[num];
+					if(note != null && curSecFilter(note))
+					{
+						if(note.strumTime >= minVisibleTime && note.strumTime <= maxVisibleTime)
+						{
+							if(!firstNote) sectionFirstNoteID = num;
+							curRenderedNotes.add(note);
+							note.alpha = (note.strumTime >= Conductor.songPosition) ? 1 : 0.6;
+							if (noRGBCheckBox != null && noRGBCheckBox.checked)
+								note.shader = null;
+							else if (note.rgbShader != null)
+								note.shader = note.rgbShader.parent.shader;
+							if(note.hasSustain) note.updateSustainToZoom(cachedSectionCrochets[curSec] / 4, curZoom);
+						}
+						else
+						{
+							note.alpha = 0;
+						}
+					}
+				}
+			}
+			else
+			{
+				for (num => note in notes)
+				{
+					if(note != null && curSecFilter(note))
+					{
+						if(note.strumTime >= minVisibleTime && note.strumTime <= maxVisibleTime)
+						{
+							if(!firstNote) sectionFirstNoteID = num;
+							curRenderedNotes.add(note);
+							note.alpha = (note.strumTime >= Conductor.songPosition) ? 1 : 0.6;
+							if (noRGBCheckBox != null && noRGBCheckBox.checked)
+								note.shader = null;
+							else if (note.rgbShader != null)
+								note.shader = note.rgbShader.parent.shader;
+							if(note.hasSustain) note.updateSustainToZoom(cachedSectionCrochets[curSec] / 4, curZoom);
+						}
+						else
+						{
+							note.alpha = 0;
+						}
+					}
+				}
+			}
+		}
+		else
+		{
+			if (binarySoft && notes.length > 1000)
+			{
+				// Only iterate notes in section range
+				for (num in startIdx...endIdx)
+				{
+					var note = notes[num];
+					if(note != null && curSecFilter(note))
 					{
 						if(!firstNote) sectionFirstNoteID = num;
 						curRenderedNotes.add(note);
@@ -2868,27 +3047,23 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 							note.shader = note.rgbShader.parent.shader;
 						if(note.hasSustain) note.updateSustainToZoom(cachedSectionCrochets[curSec] / 4, curZoom);
 					}
-					else
-					{
-						note.alpha = 0;
-					}
 				}
 			}
-		}
-		else
-		{
-			for (num => note in notes)
+			else
 			{
-				if(note != null && curSecFilter(note))
+				for (num => note in notes)
 				{
-					if(!firstNote) sectionFirstNoteID = num;
-					curRenderedNotes.add(note);
-					note.alpha = (note.strumTime >= Conductor.songPosition) ? 1 : 0.6;
-					if (noRGBCheckBox != null && noRGBCheckBox.checked)
-						note.shader = null;
-					else if (note.rgbShader != null)
-						note.shader = note.rgbShader.parent.shader;
-					if(note.hasSustain) note.updateSustainToZoom(cachedSectionCrochets[curSec] / 4, curZoom);
+					if(note != null && curSecFilter(note))
+					{
+						if(!firstNote) sectionFirstNoteID = num;
+						curRenderedNotes.add(note);
+						note.alpha = (note.strumTime >= Conductor.songPosition) ? 1 : 0.6;
+						if (noRGBCheckBox != null && noRGBCheckBox.checked)
+							note.shader = null;
+						else if (note.rgbShader != null)
+							note.shader = note.rgbShader.parent.shader;
+						if(note.hasSustain) note.updateSustainToZoom(cachedSectionCrochets[curSec] / 4, curZoom);
+					}
 				}
 			}
 		}
@@ -2962,7 +3137,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		var nextSection:Int = curSec + 1;
 		if(nextSection < PlayState.SONG.notes.length)
 		{
-			loadSection(nextSection);
+			loadSection(nextSection, true); // binarySoft for large charts
 			Conductor.songPosition = FlxG.sound.music.time = cachedSectionTimes[nextSection] - Conductor.offset + 0.000001;
 		}
 	}
@@ -2979,7 +3154,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		if(PlayState.SONG.notes[nextSection] != null)
 		{
-			loadSection(nextSection);
+			loadSection(nextSection, true); // binarySoft for large charts
 			Conductor.songPosition = FlxG.sound.music.time = cachedSectionTimes[nextSection] - Conductor.offset + 0.000001;
 		}
 	}
@@ -4118,65 +4293,65 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 				return;
 			}
 
+			// Compute overall time range for all sections being deleted
+			var minTime:Float = cachedSectionTimes[sectionStart];
+			var maxTime:Float = cachedSectionTimes[sectionEnd + 1];
+
 			var notesDeleted:Int = 0;
 			var eventsDeleted:Int = 0;
 
+			// Single-pass backwards removal (O(n) instead of O(sections*n + n²))
+			var i:Int = notes.length - 1;
+			while(i >= 0)
+			{
+				var note = notes[i];
+				if(note != null && note.strumTime >= minTime && note.strumTime < maxTime)
+				{
+					if (!note.isEvent && affectNotes.checked)
+					{
+						notes.splice(i, 1);
+						selectedNotes.remove(note);
+						note.destroy();
+						notesDeleted++;
+					}
+					else if (note.isEvent && affectEvents.checked)
+					{
+						notes.splice(i, 1);
+						selectedNotes.remove(note);
+						note.destroy();
+						eventsDeleted++;
+					}
+				}
+				i--;
+			}
+
+			// Clear sectionNotes for deleted sections
 			for (sectionIndex in sectionStart...sectionEnd + 1)
 			{
 				var currentSection = PlayState.SONG.notes[sectionIndex];
 				if (currentSection == null) continue;
 
-				var minTime:Float = cachedSectionTimes[sectionIndex];
-				var maxTime:Float = cachedSectionTimes[sectionIndex + 1];
-
-				var visualRemove:Array<MetaNote> = [];
-				for (note in notes)
+				var j:Int = currentSection.sectionNotes.length - 1;
+				while(j >= 0)
 				{
-					if (note == null) continue;
-					if (note.strumTime >= minTime && note.strumTime < maxTime)
-					{
-						if (!note.isEvent && affectNotes.checked)
-						{
-							visualRemove.push(note);
-							notesDeleted++;
-						}
-						if (note.isEvent && affectEvents.checked)
-						{
-							visualRemove.push(note);
-							eventsDeleted++;
-						}
-					}
-				}
-
-				for (note in visualRemove)
-				{
-					notes.remove(note);
-					selectedNotes.remove(note);
-					note.destroy();
-				}
-
-				var i:Int = currentSection.sectionNotes.length - 1;
-				while(i >= 0)
-				{
-					var note = currentSection.sectionNotes[i];
+					var note = currentSection.sectionNotes[j];
 					if (note != null && note.length > 1)
 					{
 						var isEvent = (note[1] < 0);
 						if (!isEvent && affectNotes.checked)
 						{
-							currentSection.sectionNotes.splice(i, 1);
+							currentSection.sectionNotes.splice(j, 1);
 						}
 						if (isEvent && affectEvents.checked)
 						{
-							currentSection.sectionNotes.splice(i, 1);
+							currentSection.sectionNotes.splice(j, 1);
 						}
 					}
-					i--;
+					j--;
 				}
 			}
 
 			_cacheSections();
-			// updateCurrentSectionNotesNoSectionNotes();
 			forceDataUpdate = true;
 
 			var msg = "";
@@ -4244,10 +4419,10 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		tab_group.add(mirrorPlayerNotes);
 		tab_group.add(mirrorOpponentNotes);
 
-		var CopyLastSection:PsychUINumericStepper = new PsychUINumericStepper(objX + 40, objY + 85, 1, 1, 0, 16384, 0);
-		var CopyNextSection:ZSUINumericStepper = new ZSUINumericStepper(objX + 40, objY + 105, 1, 1, 0, 9999, 0, 60, false, false, true);
-		var CopyTimes:PsychUINumericStepper = new PsychUINumericStepper(objX + 40, objY + 125, 1, 1, 0, 16384, 0);
-		var CopyMultiSection:PsychUIButton = new PsychUIButton(objX + 110, objY + 105, "Repeat", function() {
+		var CopyLastSection:PsychUINumericStepper = new PsychUINumericStepper(objX + 60, objY + 85, 1, 1, 0, 16384, 0);
+		var CopyNextSection:ZSUINumericStepper = new ZSUINumericStepper(objX + 60, objY + 105, 1, 1, 0, 9999, 0, 60, false, false, true);
+		var CopyTimes:PsychUINumericStepper = new PsychUINumericStepper(objX + 60, objY + 125, 1, 1, 0, 16384, 0);
+		var CopyMultiSection:PsychUIButton = new PsychUIButton(objX + 130, objY + 105, "Repeat", function() {
 			var lastCount:Int = Std.int(CopyLastSection.value);
 			var nextCount:Int = Std.int(CopyNextSection.value);
 			var repeatTimes:Int = Std.int(CopyTimes.value);

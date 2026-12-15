@@ -11,6 +11,12 @@ import openfl.geom.Rectangle;
 import openfl.net.FileReference;
 import openfl.events.Event;
 
+#if sys
+import sys.FileDialog;
+import sys.io.File;
+import sys.io.FileSystem;
+#end
+
 import flixel.text.FlxText;
 import flixel.util.FlxColor;
 import flixel.graphics.FlxGraphic;
@@ -808,45 +814,87 @@ class NoteRGBExporterState extends MusicBeatState
         _file.save(bmd.encode(bmd.rect, new PNGEncoderOptions()), fileName);
     }
 
+    function getRGBVectors(colorIndex:Int, source:String):{r:Array<Float>, g:Array<Float>, b:Array<Float>, mult:Float}
+    {
+        var rVec:Array<Float> = null;
+        var gVec:Array<Float> = null;
+        var bVec:Array<Float> = null;
+        var multVal:Float = 1.0;
+
+        if (source == 'splash' && splashObjects[colorIndex] != null && splashObjects[colorIndex].rgbShader != null) {
+            rVec = splashObjects[colorIndex].rgbShader.shader.r.value;
+            gVec = splashObjects[colorIndex].rgbShader.shader.g.value;
+            bVec = splashObjects[colorIndex].rgbShader.shader.b.value;
+            multVal = splashObjects[colorIndex].rgbShader.shader.mult.value[0];
+        } else if ((source == 'note' || source == 'sustain' || source == 'sustainEnd' || source == 'confirm') && noteObjects[colorIndex] != null && noteObjects[colorIndex].rgbShader != null) {
+            rVec = noteObjects[colorIndex].rgbShader.parent.shader.r.value;
+            gVec = noteObjects[colorIndex].rgbShader.parent.shader.g.value;
+            bVec = noteObjects[colorIndex].rgbShader.parent.shader.b.value;
+            multVal = noteObjects[colorIndex].rgbShader.parent.shader.mult.value[0];
+        } else if ((source == 'normalStrum' || source == 'pressedStrum') && strumObjects[colorIndex] != null && strumObjects[colorIndex].rgbShader != null) {
+            rVec = strumObjects[colorIndex].rgbShader.parent.shader.r.value;
+            gVec = strumObjects[colorIndex].rgbShader.parent.shader.g.value;
+            bVec = strumObjects[colorIndex].rgbShader.parent.shader.b.value;
+            multVal = strumObjects[colorIndex].rgbShader.parent.shader.mult.value[0];
+        }
+
+        return {r: rVec, g: gVec, b: bVec, mult: multVal};
+    }
+
+    function createFrameBitmap(f:SpriteFrame, bitmap:BitmapData, colorIndex:Int, source:String):BitmapData
+    {
+        var bmd = new BitmapData(f.w, f.h, true, 0x00000000);
+        bmd.copyPixels(bitmap, new Rectangle(f.x, f.y, f.w, f.h), new Point(0, 0));
+
+        if (!disableNoteRGB && colorIndex >= 0) {
+            var rgb = getRGBVectors(colorIndex, source);
+            if (rgb.r != null && rgb.g != null && rgb.b != null) {
+                applyRGBBlendFromVectors(bmd, rgb.r, rgb.g, rgb.b, rgb.mult);
+            }
+        }
+
+        return bmd;
+    }
+
     function exportAnimationFrames(basePattern:String, frames:Array<SpriteFrame>, bitmap:BitmapData, colorIndex:Int, source:String, animName:String)
     {
         var exportedCount:Int = 0;
         var patternRegex = new EReg(StringTools.replace(basePattern, '*', '\\d+'), '');
 
+        var matchingFrames:Array<SpriteFrame> = [];
         for (f in frames) {
-            if (!patternRegex.match(f.name)) continue;
-
-            var bmd = new BitmapData(f.w, f.h, true, 0x00000000);
-            bmd.copyPixels(bitmap, new Rectangle(f.x, f.y, f.w, f.h), new Point(0, 0));
-
-            if (!disableNoteRGB && colorIndex >= 0) {
-                var rVec:Array<Float> = null;
-                var gVec:Array<Float> = null;
-                var bVec:Array<Float> = null;
-                var multVal:Float = 1.0;
-
-                if (source == 'splash' && splashObjects[colorIndex] != null && splashObjects[colorIndex].rgbShader != null) {
-                    rVec = splashObjects[colorIndex].rgbShader.shader.r.value;
-                    gVec = splashObjects[colorIndex].rgbShader.shader.g.value;
-                    bVec = splashObjects[colorIndex].rgbShader.shader.b.value;
-                    multVal = splashObjects[colorIndex].rgbShader.shader.mult.value[0];
-                } else if (source == 'confirm' && noteObjects[colorIndex] != null && noteObjects[colorIndex].rgbShader != null) {
-                    rVec = noteObjects[colorIndex].rgbShader.parent.shader.r.value;
-                    gVec = noteObjects[colorIndex].rgbShader.parent.shader.g.value;
-                    bVec = noteObjects[colorIndex].rgbShader.parent.shader.b.value;
-                    multVal = noteObjects[colorIndex].rgbShader.parent.shader.mult.value[0];
-                } else if (source == 'pressedStrum' && strumObjects[colorIndex] != null && strumObjects[colorIndex].rgbShader != null) {
-                    rVec = strumObjects[colorIndex].rgbShader.parent.shader.r.value;
-                    gVec = strumObjects[colorIndex].rgbShader.parent.shader.g.value;
-                    bVec = strumObjects[colorIndex].rgbShader.parent.shader.b.value;
-                    multVal = strumObjects[colorIndex].rgbShader.parent.shader.mult.value[0];
-                }
-
-                if (rVec != null && gVec != null && bVec != null) {
-                    applyRGBBlendFromVectors(bmd, rVec, gVec, bVec, multVal);
-                }
+            if (patternRegex.match(f.name)) {
+                matchingFrames.push(f);
             }
+        }
 
+        if (matchingFrames.length == 0) {
+            trace('No frames found for $animName');
+            return;
+        }
+
+        #if sys
+        var dialog = new FileDialog();
+        dialog.directory = true;
+        dialog.title = 'Select folder for $animName';
+        dialog.onComplete = function(files:Array<Dynamic>) {
+            if (files.length == 0) return;
+            var dirPath:String = files[0];
+            if (FileSystem.isFile(dirPath)) {
+                dirPath = haxe.io.Path.directory(dirPath);
+            }
+            if (!StringTools.endsWith(dirPath, '/') && !StringTools.endsWith(dirPath, '\\')) {
+                dirPath += '/';
+            }
+            saveFramesToFolder(matchingFrames, bitmap, colorIndex, source, animName, dirPath);
+        };
+        dialog.onCancel = function() {
+            trace('Export cancelled for $animName');
+        };
+        dialog.open();
+        #else
+        for (f in matchingFrames) {
+            var bmd = createFrameBitmap(f, bitmap, colorIndex, source);
             var fileName = '${f.name}_RGB.png';
             _file = new FileReference();
             _file.addEventListener(Event.COMPLETE, function(_) {
@@ -856,7 +904,27 @@ class NoteRGBExporterState extends MusicBeatState
             exportedCount++;
         }
         trace('Exported $exportedCount frames for $animName');
+        #end
     }
+
+    #if sys
+    function saveFramesToFolder(frames:Array<SpriteFrame>, bitmap:BitmapData, colorIndex:Int, source:String, animName:String, dirPath:String)
+    {
+        var exportedCount:Int = 0;
+        for (f in frames) {
+            var bmd = createFrameBitmap(f, bitmap, colorIndex, source);
+            var fileName = '${f.name}_RGB.png';
+            var filePath = dirPath + fileName;
+            try {
+                File.saveBytes(filePath, bmd.encode(bmd.rect, new PNGEncoderOptions()));
+                exportedCount++;
+            } catch (e:Dynamic) {
+                trace('Failed to save $filePath: $e');
+            }
+        }
+        trace('Exported $exportedCount frames for $animName to $dirPath');
+    }
+    #end
 
     function saveBoth(bitmap:BitmapData, xml:String, baseName:String)
     {
