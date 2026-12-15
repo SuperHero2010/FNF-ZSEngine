@@ -50,6 +50,7 @@ import shaders.Effect;
 
 import objects.VideoSprite;
 import objects.Note.EventNote;
+import objects.Note.CastNote;
 import objects.*;
 import states.stages.*;
 import states.stages.objects.*;
