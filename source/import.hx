@@ -64,5 +64,7 @@ import flixel.group.FlxGroup.FlxTypedGroup;
 import flixel.addons.transition.FlxTransitionableState;
 import shaders.flixel.system.FlxShader;
 
+import flixel.ui.FlxBar;
+
 using StringTools;
 #end
