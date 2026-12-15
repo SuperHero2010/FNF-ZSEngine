@@ -12,7 +12,8 @@ import openfl.net.FileReference;
 import openfl.events.Event;
 
 #if sys
-import sys.dialog.FileDialog;
+import lime.ui.FileDialog;
+import lime.ui.FileDialogType;
 import sys.io.File;
 import sys.FileSystem;
 #end
@@ -875,11 +876,8 @@ class NoteRGBExporterState extends MusicBeatState
 
         #if sys
         var dialog = new FileDialog();
-        dialog.directory = true;
-        dialog.title = 'Select folder for $animName';
-        dialog.onComplete = function(files:Array<Dynamic>) {
-            if (files.length == 0) return;
-            var dirPath:String = files[0];
+        dialog.onSelect.add(function(path:String) {
+            var dirPath:String = path;
             if (!FileSystem.isDirectory(dirPath)) {
                 dirPath = haxe.io.Path.directory(dirPath);
             }
@@ -887,11 +885,11 @@ class NoteRGBExporterState extends MusicBeatState
                 dirPath += '/';
             }
             saveFramesToFolder(matchingFrames, bitmap, colorIndex, source, animName, dirPath);
-        };
-        dialog.onCancel = function() {
+        });
+        dialog.onCancel.add(function() {
             trace('Export cancelled for $animName');
-        };
-        dialog.open();
+        });
+        dialog.browse(FileDialogType.OPEN_DIRECTORY, null, null, 'Select folder for $animName');
         #else
         for (f in matchingFrames) {
             var bmd = createFrameBitmap(f, bitmap, colorIndex, source);
