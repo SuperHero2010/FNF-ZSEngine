@@ -475,29 +475,10 @@ class PlayState extends MusicBeatState
 	var desyncCount:Float = 0;
 	var desyncTimes:Vector<Float> = new Vector(3, 0.0);
 
-	// Debug Info variables
-	var processedReal:Int = 0;
-	var processedRealElapsed:Float = 0;
-	var skipAnim:Vector<Bool> = new Vector(3, false);
-	var loopVector:Vector<Note> = new Vector(2, new Note());
-	var hit:Int = 0;
+	// Debug Info variables (new only)
 	var updateMaxSteps:Int = 0;
-	var curDecBeat:Float = 0;
 	var bopRatio:Float = 0;
 	var numberDelimit:Bool = ClientPrefs.data.numberFormat;
-
-	// NPS variables
-	var skipCnt:Int = 0;
-	var skipMax:Int = 0;
-
-	// Note Splash variables
-	var susplashMap:Array<{holding:Bool}> = [];
-	var enableHoldSplash:Bool = false;
-
-	// Note Spawn variables
-	var safeTime:Float = 0;
-	var skipTotalCnt:Int = 0;
-	var noteDataInfo:Int = 0;
 
 	// Video variables
 	#if desktop
@@ -512,18 +493,12 @@ class PlayState extends MusicBeatState
 
 	// Hit Management
 	var hit:Int = 0;
-	var skipHit:Int = 0;
 	var globalNoteHit:Bool = false;
 	var globalFrameHit:Bool = false;
 	var opHit:Bool = false;
 	var bfHit:Bool = false;
 
 	// Animation variables for doAnim
-	var altAnim:String;
-	var holdTime:Float = Conductor.stepCrochet / 1000;
-	var canAnim:Vector<Bool> = new Vector(3, true);
-	var animTarget:Int = 0;
-	var isNullNote:Bool = false;
 	var char:Character;
 	var animCheck:String;
 	var animToPlay:String;
@@ -2398,29 +2373,6 @@ class PlayState extends MusicBeatState
 		else
 			DiscordClient.changePresence(detailsText, SONG.song + " (" + storyDifficultyText + ")", iconP2.getCharacter());
 		#end
-	}
-
-	function resyncVocals():Void
-	{
-		if(finishTimer != null) return;
-
-		trace('resynced vocals at ' + Math.floor(Conductor.songPosition));
-
-		FlxG.sound.music.play();
-		#if FLX_PITCH FlxG.sound.music.pitch = playbackRate; #end
-		Conductor.songPosition = FlxG.sound.music.time + Conductor.offset;
-
-		var checkVocals = [vocals, opponentVocals];
-		for (voc in checkVocals)
-		{
-			if (FlxG.sound.music.time < vocals.length)
-			{
-				voc.time = FlxG.sound.music.time;
-				#if FLX_PITCH voc.pitch = playbackRate; #end
-				voc.play();
-			}
-			else voc.pause();
-		}
 	}
 
 	public var paused:Bool = false;
