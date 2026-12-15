@@ -10,6 +10,7 @@ import states.TitleState;
 @:structInit class SaveVariables {
 	public var downScroll:Bool = false;
 	public var middleScroll:Bool = false;
+	public var reversedSide:Bool = false;
 	public var opponentStrums:Bool = true;
 	public var showFPS:Bool = true;
 	public var flashing:Bool = true;
@@ -38,6 +39,9 @@ import states.TitleState;
 		[0xFFFF884E, 0xFFFFFAF5, 0xFF6C0000]];
 
 	public var ghostTapping:Bool = true;
+	public var skipGhostNotes:Bool = false;
+	public var ghostRange:Float = 0.01;
+	public var ghostDensity:Bool = true;
 	public var cpuHitNotes:Bool = true;
 	public var strumLitStyle:String = 'Full Anim';
 	public var timeBarType:String = 'Time Left';
@@ -110,6 +114,7 @@ import states.TitleState;
 	public var hideOverlapped:Float = 0.0;
 	public var processFirst:Bool = true;
 	public var skipSpawnNote:Bool = false;
+	public var bulkSkip:Bool = true;
 	public var breakTimeLimit:Bool = false;
 	public var optimizeSpawnNote:Bool = false;
 	public var noteHitPreEvent:Bool = true;
@@ -118,6 +123,12 @@ import states.TitleState;
 	public var noteHitStage:Bool = true;
 	public var skipNoteEvent:Bool = true;
 	public var disableGC:Bool = false;
+	public var nanoPosition:Bool = false;
+
+	// Limit variables
+	public var splashCount:Int = -1;
+	public var animationCallCount:Int = -1;
+	public var eventCallCount:Int = -1;
 }
 
 class ClientPrefs {

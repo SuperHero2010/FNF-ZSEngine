@@ -12,6 +12,9 @@ import flixel.math.FlxRect;
 
 using StringTools;
 
+var toBool = CoolUtil.bool;
+var toInt = CoolUtil.int;
+
 typedef EventNote = {
 	strumTime:Float,
 	event:String,
@@ -29,6 +32,31 @@ typedef NoteSplashData = {
 	g:FlxColor,
 	b:FlxColor,
 	a:Float
+}
+
+typedef CastNote = {
+	var strumTime:Float;
+	// noteData and flags
+	// 1st-8th bits are for noteData (256keys)
+	// 9th bit is for mustHit
+	// 10th bit is for isHold
+	// 11th bit is for isHoldEnd
+	// 12th bit is for gfNote
+	// 13th bit is for altAnim
+	// 14th bit is for noAnim & noMissAnim
+	// 15th bit is for blockHit
+	// 16th bit is for ignoreNote
+	var noteData:Int;
+	@:optional var density:Null<Float>;
+	@:optional var holdLength:Null<Float>;
+	@:optional var noteType:String;
+	@:optional var cmpSpam:Array<Dynamic>;
+}
+
+typedef SpamNoteData = {
+	var remaining:Float;
+	var density:Float;
+	var seedNote:CastNote;  // reference to original note
 }
 
 /**
@@ -49,10 +77,19 @@ class Note extends FlxSprite
 		'No Animation'
 	];
 
+	public static final DEFAULT_CAST:CastNote = {
+		strumTime: 0,
+		noteData: 0,
+		density: 1,
+		noteType: "",
+		holdLength: 0
+	};
+
 	public var extraData:Map<String, Dynamic> = new Map<String, Dynamic>();
 
 	public var strumTime:Float = 0;
 	public var noteData:Int = 0;
+	public var density:Float = 1;
 
 	public var mustPress:Bool = false;
 	public var canBeHit:Bool = false;
@@ -75,7 +112,9 @@ class Note extends FlxSprite
 	public var blockHit:Bool = false; // only works for player
 
 	public var sustainLength:Float = 0;
+	public var sustainScale:Float = 1.0;
 	public var isSustainNote:Bool = false;
+	public var isSustainEnds:Bool = false;
 	public var noteType(default, set):String = null;
 
 	public var eventName:String = '';
@@ -92,6 +131,8 @@ class Note extends FlxSprite
 	public var earlyHitMult:Float = 1;
 	public var lateHitMult:Float = 1;
 	public var lowPriority:Bool = false;
+
+	public static var isBotplay:Bool = false;
 
 	public static var SUSTAIN_SIZE:Int = 44;
 	public static var swagWidth:Float = 160 * 0.7;
@@ -573,5 +614,110 @@ class Note extends FlxSprite
 			frame = frames.frames[animation.frameIndex];
 
 		return rect;
+	}
+
+	var initSkin:String = Note.defaultNoteSkin + getNoteSkinPostfix();
+	var playbackRate:Float;
+	var correctWidth:Float;
+
+	public function recycleNote(target:CastNote) {
+		wasGoodHit = hitByOpponent = tooLate = false;
+		canBeHit = missed = flipY = false;
+		exists = true;
+
+		isBotplay = PlayState.instance != null ? PlayState.instance.cpuControlled : false;
+
+		strumTime = target.strumTime;
+		if (!inEditor) strumTime += ClientPrefs.data.noteOffset;
+
+		mustPress = toBool(target.noteData & (1 << 8));						 // mustHit
+		isSustainNote = toBool(target.noteData & (1 << 9));					 // isHold
+		isSustainEnds = toBool(target.noteData & (1 << 10));					 // isHoldEnd
+		gfNote = toBool(target.noteData & (1 << 11));							 // gfNote
+		animSuffix = toBool(target.noteData & (1 << 12)) ? "-alt" : "";		 // altAnim
+		noAnimation = toBool(target.noteData & (1 << 13));						 // noAnim
+		blockHit = toBool(target.noteData & (1 << 14));				 		 // blockHit
+		ignoreNote = toBool(target.noteData & (1 << 15));				 		 // ignoreNote
+		noteData = target.noteData & 3;
+		density = target.density ?? 1;
+
+		hitsoundDisabled = isSustainNote;
+
+		if (!PlayState.isPixelStage) {
+			texture = defaultNoteSkin + getNoteSkinPostfix();
+		} else reloadNote(texture);
+
+		try {
+			if (target.noteType is String) noteType = target.noteType;
+			else noteType = defaultNoteTypes[Std.parseInt(target.noteType)];
+		} catch (e:Dynamic) {}
+
+		sustainLength = target.holdLength ?? 0;
+
+		if (PlayState.isPixelStage || !isSustainNote){
+			animation.play(colArray[noteData % colArray.length] + 'Scroll', true);
+			offsetX = 0;
+		}
+
+		if (isSustainNote)
+		{
+			flipY = ClientPrefs.data.downScroll;
+			alpha = multAlpha = 0.6;
+
+			if (PlayState.isPixelStage) {
+				offsetX += width * 0.5 * PlayState.daPixelZoom;
+				animation.play(colArray[noteData % colArray.length] + (isSustainEnds ? 'holdend' : 'hold'));
+				offsetX -= width * 0.5 * PlayState.daPixelZoom;
+
+				if(!isSustainEnds) {
+					sustainScale = (PlayState.daPixelZoom / height);
+				}
+			} else {
+				offsetX += width * 0.5;
+				animation.play(colArray[noteData % colArray.length] + (isSustainEnds ? 'holdend' : 'hold'));
+				updateHitbox();
+				offsetX -= width * 0.5;
+
+				if (!isSustainEnds) sustainScale = Note.SUSTAIN_SIZE / frameHeight;
+			}
+		} else {
+			alpha = multAlpha = sustainScale = 1;
+
+			if (!PlayState.isPixelStage)
+			{
+				scale.set(0.7, 0.7);
+				centerOffsets(true);
+				centerOrigin();
+			} else scale.set(PlayState.daPixelZoom, PlayState.daPixelZoom);
+		}
+
+		if (sustainScale != 1 && !isSustainEnds)
+			resizeByRatio(sustainScale);
+		clipRect = null;
+		x += offsetX;
+		return this;
+	}
+
+	public function toCastNote():CastNote {
+		var lmfao:Int =
+			this.noteData & 255 |
+			toInt(mustPress) << 8 |
+			toInt(isSustainNote) << 9 |
+			toInt(isSustainEnds) << 10 |
+			toInt(gfNote) << 11 |
+			toInt(animSuffix != "")	<< 12 |
+			toInt(noAnimation) << 13 |
+			toInt(blockHit) << 14 |
+			toInt(ignoreNote) << 15;
+
+		var converted:CastNote = {
+			strumTime: this.strumTime,
+			noteData: lmfao,
+			density: 1,
+			noteType: this.noteType,
+			holdLength: this.sustainLength
+		};
+
+		return converted;
 	}
 }

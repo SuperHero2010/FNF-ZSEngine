@@ -20,6 +20,12 @@ class GameplaySettingsSubState extends BaseOptionsMenu
 			BOOL);
 		addOption(option);
 
+		var option:Option = new Option('Reverse Side',
+			'If checked, opponent and player sides are swapped.\nAlso, Health Bar and Health Icons are swapped.',
+			'reversedSide',
+			BOOL);
+		addOption(option);
+
 		var option:Option = new Option('Opponent Notes',
 			'If unchecked, opponent notes get hidden.',
 			'opponentStrums',
@@ -31,6 +37,33 @@ class GameplaySettingsSubState extends BaseOptionsMenu
 			'ghostTapping',
 			BOOL);
 		addOption(option);
+
+		var option:Option = new Option('Remove Overlapped Notes',
+			"If checked, the game skips loading notes which are hidden behind the others.",
+			'skipGhostNotes',
+			BOOL);
+		addOption(option);
+
+		var option:Option = new Option('- Threshold:',
+			"Threshold of the option above.\nDisplayed in milliseconds, but configurable in microseconds.",
+			'ghostRange',
+			FLOAT);
+		option.displayFormat = '%v ms';
+		option.scrollSpeed = 0.1;
+		option.minValue = 0.001;
+		option.maxValue = 1000;
+		option.changeValue = 0.001;
+		option.decimals = 3;
+		addOption(option);
+		option.onChange = onRangeUpdateRate;
+		ghostRate = option;
+
+		var option:Option = new Option('Overlapped Density',
+			"Gives overlapped notes a density value, at the cost of breaking the rendering counter's consistency.\nCAUTION: If this option is changed, going back to PlayState will reload the entire chart!",
+			'ghostDensity',
+			BOOL);
+		addOption(option);
+		option.onChange = onChangeSimulation;
 
 		var option:Option = new Option('Auto Pause',
 			"If checked, the game automatically pauses if the screen isn't on focus.",
@@ -49,6 +82,27 @@ class GameplaySettingsSubState extends BaseOptionsMenu
 			"If checked, pressing Reset won't do anything.",
 			'noReset',
 			BOOL);
+		addOption(option);
+
+		var option:Option = new Option('Accurate Song Position',
+			"If checked, songPosition supports microSeconds.\nThis won't work on very old CPUs.",
+			'nanoPosition',
+			BOOL);
+		option.onChange = onChangeCounterMethod;
+		timerMethod = option;
+		addOption(option);
+
+		var option:Option = new Option('Song Resync Threshold',
+			"Smaller values improve the sync accuracy, but It makes pop noises.\nLarger values reduce those noises, but the song may desync more and more.",
+			'syncThreshold',
+			INT);
+		option.displayFormat = '%v ms';
+		option.scrollSpeed = 20;
+		option.minValue = 1;
+		option.maxValue = 1000;
+		option.changeValue = 1;
+		option.decimals = 0;
+		option.onChange = onAccuracyUpdateRate;
 		addOption(option);
 
 		/* Uncomment this if you want to add the "Sustains as One Note" option

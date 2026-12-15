@@ -107,6 +107,12 @@ class OptimizeSettingsSubState extends BaseOptionsMenu
 			BOOL);
 		addOption(option);
 
+        var option:Option = new Option('Bulk Skipping',
+			"If checked, enables bulk skipping.\nIt boosts game performance a lot, especially when handling millions of NPS.\nIf you don't understand, enable this.",
+			'bulkSkip',
+			BOOL);
+		addOption(option);
+
         var option:Option = new Option(' - Break on Time Limit Exceeded',
 			"If checked, breaks from note spawn loop if the time limit is exceeded.\nIt may have good performance on some scenes.",
 			'breakTimeLimit',

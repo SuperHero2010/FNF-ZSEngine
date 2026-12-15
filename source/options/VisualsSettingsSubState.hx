@@ -80,6 +80,37 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 		addOption(option);
 		option.onChange = playNoteSplashes;
 
+		var option:Option = new Option('Note Splash Count:',
+			'How many Note Splashes should each strum be allowed to have?\n0 = Disable Splash, -1 = No Limit.',
+			'splashCount',
+			INT);
+		option.scrollSpeed = 30;
+		option.minValue = -1;
+		option.maxValue = 16;
+		option.changeValue = 1;
+		addOption(option);
+		option.onChange = playNoteSplashes;
+
+		var option:Option = new Option('Animation Call Count:',
+			'How many animation call count should each strum be allowed to have?\n0 = No animation call, -1 = No Limit.',
+			'animationCallCount',
+			INT);
+		option.scrollSpeed = 30;
+		option.minValue = -1;
+		option.maxValue = 1000;
+		option.changeValue = 1;
+		addOption(option);
+
+		var option:Option = new Option('Event Call Count:',
+			'How many event call count should the event system to have?\n0 = No event call, -1 = No Limit.',
+			'eventCallCount',
+			INT);
+		option.scrollSpeed = 30;
+		option.minValue = -1;
+		option.maxValue = 1000;
+		option.changeValue = 1;
+		addOption(option);
+
 		var option:Option = new Option('Hide HUD',
 			'If checked, hides most HUD elements.',
 			'hideHud',
@@ -91,6 +122,26 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 			'timeBarType',
 			STRING,
 			['Time Left', 'Time Elapsed', 'Song Name', 'Disabled']);
+		addOption(option);
+
+		var option:Option = new Option('Show Info:',
+			"If checked, the game will show the selected information on screen.\nMainly for Debug.",
+			'showInfoType',
+			STRING,
+			[
+				'None',
+				'Notes Per Second',
+				'Rendered Notes',
+				'NPS & Rendered',
+				'Note Splash Counter',
+				'Note Spawn Time',
+				'Video Info',
+				'Note Info',
+				'Strums Info',
+				'Song Info',
+				'Music Sync Info',
+				'Debug Info',
+			]);
 		addOption(option);
 
 		var option:Option = new Option('Flashing Lights',

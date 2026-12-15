@@ -1738,6 +1738,81 @@ class FunkinLua {
 		Lua_helper.add_callback(lua, "existsIn", function(collection:Dynamic, condition:Dynamic):Bool {
 			return game.existsIn(collection, condition);
 		});
+
+		// Get System Bit Size
+		Lua_helper.add_callback(lua, "getSystemBitSize", function():Int {
+			return game.getSystemBitSize();
+		});
+
+		// Natural Numbers (ℕ): [0, max]
+		Lua_helper.add_callback(lua, "zsNaturalInRange", function(value:Int, ?bits:Int):Bool {
+			return game.zsNaturalInRange(value, bits);
+		});
+
+		// Natural Numbers Without Zero (ℕ*): (0, max]
+		Lua_helper.add_callback(lua, "zsNaturalStarInRange", function(value:Int, ?bits:Int):Bool {
+			return game.zsNaturalStarInRange(value, bits);
+		});
+
+		// Integers (ℤ): [-max, max]
+		Lua_helper.add_callback(lua, "zsIntegerInRange", function(value:Int, ?bits:Int):Bool {
+			return game.zsIntegerInRange(value, bits);
+		});
+
+		// Rational Numbers (ℚ): [-max, max]
+		Lua_helper.add_callback(lua, "zsRationalInRange", function(value:Float, ?bits:Int):Bool {
+			return game.zsRationalInRange(value, bits);
+		});
+
+		// Algebraic Numbers (𝔸): [-max, max]
+		Lua_helper.add_callback(lua, "zsAlgebraicInRange", function(value:Float, ?bits:Int):Bool {
+			return game.zsAlgebraicInRange(value, bits);
+		});
+
+		// Real Numbers (ℝ): [-max, max]
+		Lua_helper.add_callback(lua, "zsRealInRange", function(value:Float, ?bits:Int):Bool {
+			return game.zsRealInRange(value, bits);
+		});
+
+		// Complex Numbers (ℂ): [-max, max] × i
+		Lua_helper.add_callback(lua, "zsComplexInRange", function(real:Float, imag:Float, ?bits:Int):Bool {
+			return game.zsComplexInRange(real, imag, bits);
+		});
+
+		// Prime Numbers (ℙ): [2, maxPrime]
+		Lua_helper.add_callback(lua, "zsPrimeInRange", function(value:Int, ?bits:Int):Bool {
+			return game.zsPrimeInRange(value, bits);
+		});
+
+		// Irrational Numbers (𝕀_irr): [-max, max] \ ℚ
+		Lua_helper.add_callback(lua, "zsIrrationalInRange", function(value:Float, ?bits:Int):Bool {
+			return game.zsIrrationalInRange(value, bits);
+		});
+
+		// Imaginary Numbers (𝕀_img): [-max, max] × i
+		Lua_helper.add_callback(lua, "zsImaginaryInRange", function(real:Float, imag:Float, ?bits:Int):Bool {
+			return game.zsImaginaryInRange(real, imag, bits);
+		});
+
+		// Primality Test
+		Lua_helper.add_callback(lua, "isPrime", function(value:Int):Bool {
+			return game.isPrime(value);
+		});
+
+		// Modular Exponentiation
+		Lua_helper.add_callback(lua, "modPow", function(base:Int, exp:Int, mod:Int):Int {
+			return game.modPow(base, exp, mod);
+		});
+
+		// Rationality Test
+		Lua_helper.add_callback(lua, "isRational", function(value:Float):Bool {
+			return game.isRational(value);
+		});
+
+		// Table Condition Filter
+		Lua_helper.add_callback(lua, "tableCondition", function(collection:Dynamic, condition:Dynamic):Array<Dynamic> {
+			return game.tableCondition(collection, condition);
+		});
 	}
 
 	//main
