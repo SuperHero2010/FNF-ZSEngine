@@ -12,9 +12,9 @@ import openfl.net.FileReference;
 import openfl.events.Event;
 
 #if sys
-import sys.FileDialog;
+import sys.dialog.FileDialog;
 import sys.io.File;
-import sys.io.FileSystem;
+import sys.FileSystem;
 #end
 
 import flixel.text.FlxText;
@@ -880,7 +880,7 @@ class NoteRGBExporterState extends MusicBeatState
         dialog.onComplete = function(files:Array<Dynamic>) {
             if (files.length == 0) return;
             var dirPath:String = files[0];
-            if (FileSystem.isFile(dirPath)) {
+            if (!FileSystem.isDirectory(dirPath)) {
                 dirPath = haxe.io.Path.directory(dirPath);
             }
             if (!StringTools.endsWith(dirPath, '/') && !StringTools.endsWith(dirPath, '\\')) {
