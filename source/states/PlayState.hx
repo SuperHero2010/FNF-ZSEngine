@@ -8,6 +8,10 @@ import backend.Rating;
 import backend.MemoryUtil;
 import backend.PsychCamera;
 
+import haxe.ds.IntMap;
+import haxe.Timer;
+import haxe.ds.Vector;
+
 import flixel.FlxBasic;
 import flixel.FlxObject;
 import flixel.FlxSubState;
@@ -516,7 +520,6 @@ class PlayState extends MusicBeatState
 
 	// Animation variables for doAnim
 	var altAnim:String;
-	var curSec:SwagSection;
 	var holdTime:Float = Conductor.stepCrochet / 1000;
 	var canAnim:Vector<Bool> = new Vector(3, true);
 	var animTarget:Int = 0;
