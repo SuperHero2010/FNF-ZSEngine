@@ -133,6 +133,9 @@ import states.TitleState;
 	// H-Slice additional settings
 	public var bgmVolume:Float = 1.0;
 	public var showInfoType:String = 'None';
+	public var syncThreshold:Float = 50.0;
+	public var numberFormat:Bool = false;
+	public var sfxVolume:Float = 1.0;
 }
 
 class ClientPrefs {

@@ -254,7 +254,8 @@ class CoolUtil
 		return value != 0;
 	}
 
-	inline public static function int(value:Float):Int {
+	inline public static function int(value:Dynamic):Int {
+		if (Std.is(value, Bool)) return value ? 1 : 0;
 		return Std.int(value);
 	}
 
@@ -264,5 +265,67 @@ class CoolUtil
 		#else
 		return Timer.stamp() * 1000000;
 		#end
+	}
+
+	inline public static function interpolate(start:Float, end:Float, progress:Float, exponent:Float = 1) {
+		return start + (end - start) * Math.pow(progress, exponent);
+	}
+
+	// Number formatting utilities
+	inline public static function fillNumber(value:Dynamic, digits:Int, code:Int, delimit:Null<Bool> = null):String {
+		var str = Std.string(value);
+		var padChar = String.fromCharCode(code);
+		while (str.length < digits) str = padChar + str;
+		if (delimit == true) {
+			// Add thousand separators
+			var parts = str.split("");
+			var result = "";
+			for (i in 0...parts.length) {
+				if (i > 0 && (parts.length - i) % 3 == 0) result += ",";
+				result += parts[i];
+			}
+			return result;
+		}
+		return str;
+	}
+
+	inline public static function formatMoney(amount:Float, showDecimal:Int = 0, englishStyle:Bool = true):String {
+		var formatted = Std.string(Math.round(amount * Math.pow(10, showDecimal)) / Math.pow(10, showDecimal));
+		if (englishStyle) {
+			// Add thousand separators
+			var parts = formatted.split(".");
+			var intPart = parts[0];
+			var decPart = parts.length > 1 ? "." + parts[1] : "";
+			var result = "";
+			for (i in 0...intPart.length) {
+				if (i > 0 && (intPart.length - i) % 3 == 0) result += ",";
+				result += intPart.charAt(i);
+			}
+			return "$" + result + decPart;
+		}
+		return "$" + formatted;
+	}
+
+	inline public static function integerArrayUtil(array:Array<Int>, type:Int):Int {
+		if (array == null || array.length == 0) return 0;
+		var result = 0;
+		for (i in 0...array.length) {
+			result += array[i];
+		}
+		return result;
+	}
+
+	inline public static function decimal(value:Float, decimals:Int, mode:Int = 1):Float {
+		var multiplier = Math.pow(10, decimals);
+		switch (mode) {
+			case 0: return Math.floor(value * multiplier) / multiplier;
+			case 1: return Math.round(value * multiplier) / multiplier;
+			case 2: return Math.ceil(value * multiplier) / multiplier;
+			default: return value;
+		}
+	}
+
+	inline public static function showPopUp(message:String, title:String = "Info"):Void {
+		trace('[$title] $message');
 	}
 }

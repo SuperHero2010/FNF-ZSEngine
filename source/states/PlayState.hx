@@ -52,6 +52,7 @@ import objects.VideoSprite;
 import objects.Note.EventNote;
 import objects.Note.CastNote;
 import objects.*;
+import haxe.ds.ArraySort;
 import states.stages.*;
 import states.stages.objects.*;
 
@@ -344,7 +345,7 @@ class PlayState extends MusicBeatState
 	var isDisplay:Bool = false;
 	var sortingWay:Int = 0;
 
-	var skipNoteFrom:Note;
+	var skipNoteFrom:CastNote;
 	var skipNoteData:Int = 0;
 	var rangeCastHold:Bool = false;
 	var rangeCastMust:Bool = false;
@@ -352,15 +353,15 @@ class PlayState extends MusicBeatState
 	var firstId:Int;
 	var lastId:Int;
 	var middleId:Int;
-	var middleNote:Note;
+	var middleNote:CastNote;
 	var currentId:Int = 0;
 	var bulkSkipCount:Float;
 	var noteInterval:Float;
 	var spawnBPM:Float = 100;
-	var spamNotes:Array<{remaining:Int, density:Float, seedNote:Note}> = [];
+	var spamNotes:Array<{remaining:Int, density:Float, seedNote:CastNote}> = [];
 	var noteDataInfo:Int = 0;
-	var skipBfCNote:Note;
-	var skipOpCNote:Note;
+	var skipBfCNote:CastNote;
+	var skipOpCNote:CastNote;
 	var skipCnt:Int = 0;
 
 	var noteUpdateJudge:Bool = false;
@@ -379,6 +380,17 @@ class PlayState extends MusicBeatState
 	var canAnim:Vector<Bool> = new Vector(3, true);
 	var animTarget:Int = 0;
 	var isNullNote:Bool = false;
+
+	// H-Slice debug/info variables
+	var susplashMap:Array<Dynamic> = [];
+	var loadTime:Float = 0;
+	var loadNoteTime:Float = 0;
+	var syncTime:Float = 0;
+	var parsedNotes:Int = 0;
+	var prevStrumTime:Float = 0;
+	var enableHoldSplash:Bool = false;
+	var infoTxt:FlxText = new FlxText(0, 0, FlxG.width, "");
+	var accuracyOption:Option;
 
 	public var botplaySine:Float = 0;
 	public var botplayTxt:FlxText;
@@ -522,11 +534,13 @@ class PlayState extends MusicBeatState
 	}
 
 	function revStr(str:String):String {
-		return str.split('').reverse().join('');
+		var result = '';
+		for (i in 0...str.length) result += str.charAt(str.length - 1 - i);
+		return result;
 	}
 
-	function getBeatsOnSection():Float {
-		var val:Float = 4;
+	override function getBeatsOnSection():Null<Float> {
+		var val:Null<Float> = 4;
 		if (SONG.notes[curSection] != null) {
 			val = SONG.notes[curSection].sectionBeats;
 			if (val <= 0) val = 4;
@@ -788,7 +802,7 @@ class PlayState extends MusicBeatState
 					true, 0x7f000000, 4
 				);
 				bar.numDivisions = 1000;
-				bar.screenCenter(XY);
+				bar.screenCenter();
 				bar.y += 216 + (index - barCnt + 1) * 32;
 				desyncMusicBar.push(bar);
 				uiGroup.add(bar);
@@ -2588,21 +2602,7 @@ class PlayState extends MusicBeatState
 
 			if (debugInfos) {
 				popUpDebug.fill(0); popUpAlive = 0;
-				if (showPopups) {
-					popUpGroup.forEach(lmfao -> {
-						switch (lmfao.type) {
-							case NONE: ++popUpDebug[0];
-							case RATING: ++popUpDebug[1];
-							case COMBO: ++popUpDebug[2];
-							case NUMBER: ++popUpDebug[3];
-						}
-					});
-				}
-
-				for (index in 0...popUpDebug.length) {
-					if (index != 0)
-						popUpAlive += popUpDebug[index];
-				}
+				// popUpGroup doesn't exist in ZS-Engine - popup debug disabled
 			}
 		}
 
@@ -2888,7 +2888,7 @@ class PlayState extends MusicBeatState
 
 			while (unspawnNotes.length > 0 && unspawnNotes[0].strumTime - Conductor.songPosition < time)
 			{
-				var note:Note = unspawnNotes[0];
+				var note:CastNote = unspawnNotes[0];
 
 				if (limitNotes > 0 && limitCount >= limitNotes) break;
 
@@ -2972,7 +2972,7 @@ class PlayState extends MusicBeatState
 						skipHit |= 1 << availNoteData;
 						if (!timeLimit) ++skipTimeOut;
 						if (!cpuControlled) {
-							if (castMust) noteMiss(availNoteData);
+							if (castMust) noteMissPress(availNoteData);
 							else skipOp++;
 						} else {
 							if (!castHold) castMust ? skipBf++ : skipOp++;
@@ -5372,7 +5372,7 @@ class PlayState extends MusicBeatState
 		return false;
 	}
 
-	inline function initSpawnInfo(casted:Note) {
+	inline function initSpawnInfo(casted:CastNote) {
 		noteDataInfo = casted.noteData;
 		castHold = toBool(noteDataInfo & (1<<9));
 		castMust = toBool(noteDataInfo & (1<<8));
@@ -5403,7 +5403,7 @@ class PlayState extends MusicBeatState
 				if (!rangeCastHold)
 					rangeCastMust ? skipBf += 1 : skipOp += 1;
 			} else {
-				rangeCastMust ? noteMiss(rangeLane) : skipOp += 1;
+				rangeCastMust ? noteMissPress(rangeLane) : skipOp += 1;
 			}
 
 			if (rangeCastMust) skipBfCNote = skipNoteFrom; else skipOpCNote = skipNoteFrom;
@@ -5556,7 +5556,7 @@ class PlayState extends MusicBeatState
 		} else {
 			if (castMust) {
 				// Player missed note - handle miss logic
-				noteMiss(availNoteData);
+				noteMissPress(availNoteData);
 			} else {
 				skipOp += targetNote.density ?? 1;
 			}

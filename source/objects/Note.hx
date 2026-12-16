@@ -106,6 +106,10 @@ class Note extends FlxSprite
 
 	public var spawned:Bool = false;
 
+	// H-Slice fields
+	public var cmpSpam:Array<Dynamic> = null;
+	public var strum:StrumNote = null;
+
 	public var tail:Array<Note> = []; // for sustains
 	public var parent:Note;
 

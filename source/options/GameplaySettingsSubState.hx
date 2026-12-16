@@ -4,6 +4,8 @@ class GameplaySettingsSubState extends BaseOptionsMenu
 {
 	var ghostRate:Option;
 	var timerMethod:Option;
+	var accuracyOption:Option;
+	var holdTime:Float = 0.5;
 
 	public function new()
 	{
@@ -215,7 +217,8 @@ class GameplaySettingsSubState extends BaseOptionsMenu
 
 	function onChangeSimulation()
 	{
-		PlayState.loaded = false;
+		if (states.PlayState.instance != null)
+			states.PlayState.instance.loaded = false;
 	}
 
 	function onChangeCounterMethod()
