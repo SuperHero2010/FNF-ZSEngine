@@ -204,4 +204,30 @@ class GameplaySettingsSubState extends BaseOptionsMenu
 
 	function onChangeAutoPause()
 		FlxG.autoPause = ClientPrefs.data.autoPause;
+
+	// H-Slice option handlers
+	var ghostRate:Option;
+	var timerMethod:Option;
+
+	function onRangeUpdateRate()
+	{
+		// Handle ghost range update
+	}
+
+	function onChangeSimulation()
+	{
+		// Handle simulation change - reload chart if needed
+		if (states.PlayState.instance != null)
+			states.PlayState.nextReloadAll = true;
+	}
+
+	function onChangeCounterMethod()
+	{
+		// Handle counter method change
+	}
+
+	function onAccuracyUpdateRate()
+	{
+		// Handle accuracy update rate change
+	}
 }

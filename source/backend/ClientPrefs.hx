@@ -129,6 +129,10 @@ import states.TitleState;
 	public var splashCount:Int = -1;
 	public var animationCallCount:Int = -1;
 	public var eventCallCount:Int = -1;
+
+	// H-Slice additional settings
+	public var bgmVolume:Float = 1.0;
+	public var showInfoType:String = 'None';
 }
 
 class ClientPrefs {

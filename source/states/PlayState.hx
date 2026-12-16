@@ -368,7 +368,7 @@ class PlayState extends MusicBeatState
 	var processedRealTimer:Float = 0;
 	var processedRealElapsed:Float = 0;
 	var skipResult:Dynamic = null;
-	var loopVector:Vector<Note> = new Vector(2, new Note());
+	var loopVector:Vector<Note> = new Vector(2, new Note(0, 0));
 	var skipArray:Array<Dynamic> = [];
 	var skipAnim:Vector<Bool> = new Vector(3, false);
 	var skipHitSearch:Int;
@@ -435,6 +435,7 @@ class PlayState extends MusicBeatState
 
 	// Lua shit
 	public static var instance:PlayState;
+	public static var inPlayState:Bool = false;
 
 	#if LUA_ALLOWED
 	public var luaArray:Array<FunkinLua> = [];
@@ -635,6 +636,7 @@ class PlayState extends MusicBeatState
 
 		// for lua
 		instance = this;
+		inPlayState = true;
 
 		PauseSubState.songName = null; //Reset to default
 		playbackRate = ClientPrefs.getGameplaySetting('songspeed');
@@ -4575,6 +4577,7 @@ class PlayState extends MusicBeatState
 
 		NoteSplash.configs.clear();
 		instance = null;
+		inPlayState = false;
 		super.destroy();
 	}
 
@@ -5592,11 +5595,7 @@ class PlayState extends MusicBeatState
 		}
 	}
 
-	inline function toBool(val:Int):Bool {
-		return val != 0;
-	}
-
-    // Auto-detect system bit size
+	// Auto-detect system bit size
     public function getSystemBitSize():Int {
         #if (cpp || neko)
         #if (HXCPP_M64 || neko_v64)
@@ -5833,5 +5832,38 @@ class PlayState extends MusicBeatState
 		}
 
 		return finalTable;
+	}
+
+	// Mathematical set membership functions for ZS scripting
+	function elementOf(element:Dynamic, setStr:String):Bool {
+		var set = setStr.trim();
+
+		// Handle common mathematical sets
+		switch (set) {
+			case "ℕ", "N", "natural", "naturals":
+				return Std.is(element, Int) && element >= 0;
+			case "ℤ", "Z", "integer", "integers":
+				return Std.is(element, Int);
+			case "ℚ", "Q", "rational", "rationals":
+				return Std.is(element, Float) || Std.is(element, Int);
+			case "ℝ", "R", "real", "reals":
+				return Std.is(element, Float) || Std.is(element, Int);
+			case "ℂ", "C", "complex":
+				return true; // Simplified - all numbers are complex
+			default:
+				// Handle explicit sets like {1, 2, 3}
+				if (set.startsWith("{") && set.endsWith("}")) {
+					var elements = set.substring(1, set.length - 1).split(",");
+					for (e in elements) {
+						if (e.trim() == Std.string(element)) return true;
+					}
+					return false;
+				}
+				return false;
+		}
+	}
+
+	function notElementOf(element:Dynamic, setStr:String):Bool {
+		return !elementOf(element, setStr);
 	}
 }

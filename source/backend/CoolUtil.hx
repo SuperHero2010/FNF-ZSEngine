@@ -248,4 +248,21 @@ class CoolUtil
 		}
 		return total;
 	}
+
+	// H-Slice utility functions
+	inline public static function bool(value:Int):Bool {
+		return value != 0;
+	}
+
+	inline public static function int(value:Float):Int {
+		return Std.int(value);
+	}
+
+	inline public static function getNanoTime():Float {
+		#if sys
+		return Sys.time() * 1000000;
+		#else
+		return Timer.stamp() * 1000000;
+		#end
+	}
 }

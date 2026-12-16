@@ -8,7 +8,7 @@ class NoteGroup extends FlxTypedGroup<Note>
     var pool:Array<Note> = [];
     var _ecyc_e:Note;
     var living:Int = 0;
-    
+
     // for sorting
     var sortArr:Array<Note> = [];
     var indexArr:Array<Int> = [];
@@ -23,7 +23,7 @@ class NoteGroup extends FlxTypedGroup<Note>
             _ecyc_e = pool.pop();
             _ecyc_e.exists = true;
         } else {
-            _ecyc_e = new Note();
+            _ecyc_e = new Note(0, 0);
             members.push(_ecyc_e);
             ++length;
         }
@@ -48,7 +48,7 @@ class NoteGroup extends FlxTypedGroup<Note>
             sortArr.resize(range);
             indexArr.resize(range);
         }
-        
+
         ArraySort.sort(sortArr, (a,b) -> reverse ? noteSort(b, a) : noteSort(a, b));
         indexArr.sort((a,b) -> a - b);
 
