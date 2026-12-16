@@ -2,6 +2,9 @@ package options;
 
 class GameplaySettingsSubState extends BaseOptionsMenu
 {
+	var ghostRate:Option;
+	var timerMethod:Option;
+
 	public function new()
 	{
 		title = Language.getPhrase('gameplay_menu', 'Gameplay Settings');
@@ -205,29 +208,30 @@ class GameplaySettingsSubState extends BaseOptionsMenu
 	function onChangeAutoPause()
 		FlxG.autoPause = ClientPrefs.data.autoPause;
 
-	// H-Slice option handlers
-	var ghostRate:Option;
-	var timerMethod:Option;
-
 	function onRangeUpdateRate()
 	{
-		// Handle ghost range update
+		ghostRate.scrollSpeed = interpolate(0.1, 1000.0, (holdTime - 0.5) / 8.0, 5.0);
 	}
 
 	function onChangeSimulation()
 	{
-		// Handle simulation change - reload chart if needed
-		if (states.PlayState.instance != null)
-			states.PlayState.nextReloadAll = true;
+		PlayState.loaded = false;
 	}
 
 	function onChangeCounterMethod()
 	{
-		// Handle counter method change
+		if (timerMethod.getValue() == true) {
+			var check:Float = CoolUtil.getNanoTime();
+			if (check == 0) {
+				CoolUtil.showPopUp("This device doesn't support this feature.", "Error");
+				FlxG.sound.play(Paths.sound('cancelMenu'), ClientPrefs.data.sfxVolume);
+				timerMethod.setValue(false);
+			}
+		}
 	}
 
 	function onAccuracyUpdateRate()
 	{
-		// Handle accuracy update rate change
+		accuracyOption.scrollSpeed = interpolate(20, 10000.0, (holdTime - 0.5) / 5.0, 5.0);
 	}
 }
