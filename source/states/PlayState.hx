@@ -2970,9 +2970,9 @@ class PlayState extends MusicBeatState
 						}
 						limitCount++;
 						shownCnt++;
+					} else {
+						skipNote(note);
 					}
-				} else {
-					skipNote(note);
 				}
 
 				unspawnNotes.splice(0, 1);
