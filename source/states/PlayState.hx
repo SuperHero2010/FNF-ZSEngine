@@ -390,7 +390,6 @@ class PlayState extends MusicBeatState
 	var prevStrumTime:Float = 0;
 	var enableHoldSplash:Bool = false;
 	var infoTxt:FlxText = new FlxText(0, 0, FlxG.width, "");
-	var accuracyOption:Option;
 
 	public var botplaySine:Float = 0;
 	public var botplayTxt:FlxText;
