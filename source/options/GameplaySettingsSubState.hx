@@ -5,7 +5,6 @@ class GameplaySettingsSubState extends BaseOptionsMenu
 	var ghostRate:Option;
 	var timerMethod:Option;
 	var accuracyOption:Option;
-	var holdTime:Float = 0.5;
 
 	public function new()
 	{
@@ -212,13 +211,13 @@ class GameplaySettingsSubState extends BaseOptionsMenu
 
 	function onRangeUpdateRate()
 	{
-		ghostRate.scrollSpeed = interpolate(0.1, 1000.0, (holdTime - 0.5) / 8.0, 5.0);
+		ghostRate.scrollSpeed = CoolUtil.interpolate(0.1, 1000.0, (holdTime - 0.5) / 8.0, 5.0);
 	}
 
 	function onChangeSimulation()
 	{
 		if (states.PlayState.instance != null)
-			states.PlayState.instance.loaded = false;
+			states.PlayState.loaded = false;
 	}
 
 	function onChangeCounterMethod()
@@ -235,6 +234,6 @@ class GameplaySettingsSubState extends BaseOptionsMenu
 
 	function onAccuracyUpdateRate()
 	{
-		accuracyOption.scrollSpeed = interpolate(20, 10000.0, (holdTime - 0.5) / 5.0, 5.0);
+		accuracyOption.scrollSpeed = CoolUtil.interpolate(20, 10000.0, (holdTime - 0.5) / 5.0, 5.0);
 	}
 }

@@ -290,7 +290,6 @@ class PlayState extends MusicBeatState
 	var spawnNoteEvent:Bool = ClientPrefs.data.spawnNoteEvent;
 	var noteHitPreEvent:Bool = ClientPrefs.data.noteHitPreEvent;
 	var noteHitEvent:Bool = ClientPrefs.data.noteHitEvent;
-	var skipNoteEvent:Bool = ClientPrefs.data.skipNoteEvent;
 	var noteHitStage:Bool = ClientPrefs.data.noteHitStage;
 	var betterRecycle:Bool = ClientPrefs.data.betterRecycle;
 	var limitNotes:Int = ClientPrefs.data.limitNotes;
@@ -325,13 +324,7 @@ class PlayState extends MusicBeatState
 	var dist:Array<Float> = [];
 	var iDist:Array<Float> = [];
 	var showAgain:Bool = false;
-	var skipHit:Int = 0;
-	var skipTimeOut:Int = 0;
-	var skipBf:Int = 0;
-	var skipOp:Int = 0;
 	var safeTime:Float = 0;
-	var skipTotalCnt:Float = 0;
-	var skipMax:Float = 0;
 	var enableSplash:Bool = false;
 	var splashMoment:Array<Int> = [0, 0, 0, 0, 0, 0, 0, 0];
 	var splashUsing:Array<Array<NoteSplash>> = [];
@@ -345,34 +338,14 @@ class PlayState extends MusicBeatState
 	var isDisplay:Bool = false;
 	var sortingWay:Int = 0;
 
-	var skipNoteFrom:CastNote;
-	var skipNoteData:Int = 0;
-	var rangeCastHold:Bool = false;
-	var rangeCastMust:Bool = false;
-	var rangeLane:Int = 0;
-	var firstId:Int;
-	var lastId:Int;
-	var middleId:Int;
-	var middleNote:CastNote;
-	var currentId:Int = 0;
-	var bulkSkipCount:Float;
-	var noteInterval:Float;
-	var spawnBPM:Float = 100;
-	var spamNotes:Array<{remaining:Int, density:Float, seedNote:CastNote}> = [];
-	var noteDataInfo:Int = 0;
-	var skipBfCNote:CastNote;
-	var skipOpCNote:CastNote;
-	var skipCnt:Int = 0;
-
 	var noteUpdateJudge:Bool = false;
+	var noteDataInfo:Int = 0;
 	var processedReal:Int = 0;
 	var processedRealTimer:Float = 0;
 	var processedRealElapsed:Float = 0;
 	var skipResult:Dynamic = null;
 	var loopVector:Vector<Note> = new Vector(2, new Note(0, 0));
 	var skipArray:Array<Dynamic> = [];
-	var skipAnim:Vector<Bool> = new Vector(3, false);
-	var skipHitSearch:Int;
 	var sortOrder:Bool = false;
 	var altAnim:String;
 	var curSec:SwagSection;
@@ -798,7 +771,7 @@ class PlayState extends MusicBeatState
 				).createFilledBar(
 					FlxColor.fromInt(0x7f7f7f7f),
 					FlxColor.fromInt(colorArray[index]),
-					true, 0x7f000000, 4
+					true, 0x7f000000
 				);
 				bar.numDivisions = 1000;
 				bar.screenCenter();
@@ -2501,7 +2474,7 @@ class PlayState extends MusicBeatState
 		FlxG.watch.addQuick("beatShit", curBeat);
 		FlxG.watch.addQuick("stepShit", curStep);
 
-		hit = skipHit = 0;
+		hit = 0;
 
 		// RESET = Quick Game Over Screen
 		if (!ClientPrefs.data.noReset && controls.RESET && canReset && !inCutscene && startedCountdown && !endingSong)
@@ -2639,12 +2612,10 @@ class PlayState extends MusicBeatState
 					}
 
 					if (toBool(flag & 2)) {
-						skipMax = Math.max(skipCnt, skipMax);
-
 						if (numberDelimit)
-							renderedInfo = 'Rendered/Skipped: ${formatD(Math.max(notes.countLiving(), 0))}/${formatD(skipCnt)}/${formatD(notes.length)}/${formatD(skipMax)}';
+							renderedInfo = 'Rendered: ${formatD(Math.max(notes.countLiving(), 0))}/${formatD(notes.length)}';
 						else
-							renderedInfo = 'Rendered/Skipped: ${Math.max(notes.countLiving(), 0)}/$skipCnt/${notes.length}/$skipMax';
+							renderedInfo = 'Rendered: ${Math.max(notes.countLiving(), 0)}/${notes.length}';
 					}
 
 					info = npsInfo + (npsInfo != '' && renderedInfo != '' ? '\n' : '') + renderedInfo;
@@ -2731,21 +2702,13 @@ class PlayState extends MusicBeatState
 								 + '${numFormat(gf != null ? gf.holdTimer : Math.NaN, 3)}, '
 								 + '${numFormat(boyfriend != null ? boyfriend.holdTimer : Math.NaN, 3)}';
 						case 2:
-							if (showPopups) {
-								info = '${popUpDebug[0]}, '
-									 + '${popUpDebug[1]}, '
-									 + '${popUpDebug[2]}, '
-									 + '${popUpDebug[3]}, '
-									 + '$popUpAlive / ${popUpGroup.length}';
-							} else {
-								info = 'No Popups';
-							}
+							info = 'No Popups';
 						case 3:
 							info = 'Processed Real Notes: $processedReal / ${numFormat(processedRealElapsed * 1000, 3)} ms';
 						case 4:
-							info = '${skipAnim[0]} / ${skipAnim[1]} / ${skipAnim[2]}\n${loopVector[0].strumTime} / ${loopVector[1].strumTime}';
+							info = '${loopVector[0].strumTime} / ${loopVector[1].strumTime}';
 						case 5:
-							info = '${revStr(hex2bin(hit.hex(2)))}\n${revStr(hex2bin(skipHit.hex(2)))}';
+							info = '${revStr(hex2bin(hit.hex(2)))}';
 						case 6:
 							for (i in 0...8) {
 								info += '${numFormat(iDist[i], 1)}, ';
@@ -2878,7 +2841,6 @@ class PlayState extends MusicBeatState
 			lDist.resize(8); dist.resize(8);
 			fixedPosition = Conductor.songPosition - ClientPrefs.data.noteOffset;
 			limitCount = notes.countLiving();
-			fastSkipRegularNotes(fixedPosition);
 
 			var time:Float = spawnTime;
 			if(songSpeed < 1) time = Math.max(spawnTime / songSpeed, Conductor.stepCrochet);
@@ -2901,83 +2863,61 @@ class PlayState extends MusicBeatState
 
 				isCanPass = !skipSpawnNote || (keepNotes ? !tooLate : timeLimit);
 
-				// H-Slice cmpSpam handling
-				if (note.cmpSpam != null) {
-					spamNotes.push({
-						remaining: (note.cmpSpam[0]),
-						density: note.cmpSpam[1],
-						seedNote: note
-					});
-
-					note.cmpSpam = null;
-					spamSpawn();
-				} else {
-					if (showAfter) {
-						if (!showAgain && !canBeHit) {
-							showAgain = true;
-							lDist = []; dist = [];
-							lDist.resize(8); dist.resize(8);
-							timeout = nanoPosition ? CoolUtil.getNanoTime() : Timer.stamp();
-						}
+				if (showAfter) {
+					if (!showAgain && !canBeHit) {
+						showAgain = true;
+						lDist = []; dist = [];
+						lDist.resize(8); dist.resize(8);
+						timeout = nanoPosition ? CoolUtil.getNanoTime() : Timer.stamp();
 					}
+				}
 
-					if (showNotes || castHold) {
-						// H-Slice betterRecycle logic
-						var castNote:CastNote = note.toCastNote();
-						if (betterRecycle) {
-							dunceNote = notes.spawnNote(castNote);
-						} else {
-							dunceNote = notes.recycle(Note).recycleNote(castNote);
-						}
-						dunceNote.spawned = true;
-
-						// H-Slice hideOverlapped visibility logic
-						strumGroup = dunceNote.mustPress ? playerStrums : opponentStrums;
-						dunceNote.strum = strumGroup.members[dunceNote.noteData];
-						dist[availNoteData] = 0.45 * (Conductor.songPosition - dunceNote.strumTime) * songSpeed;
-
-						if (hideOverlapped > 0) {
-							iDist[availNoteData] = dist[availNoteData] - lDist[availNoteData];
-							dunceNote.visible = prevSus[availNoteData] != currSus[availNoteData] || Math.abs(iDist[availNoteData]) >= hideOverlapped;
-							if (dunceNote.visible) {
-								lDist[availNoteData] = dist[availNoteData];
-								#if !flash
-								if (ClientPrefs.data.noteShaders) {
-									dunceNote.rgbShader.enabled = true;
-									dunceNote.defaultRGB();
-									if (dunceNote.hitCausesMiss) {
-										dunceNote.rgbShader.r = 0xFF101010;
-										dunceNote.rgbShader.g = 0xFFFF0000;
-										dunceNote.rgbShader.b = 0xFF990022;
-									}
-								}
-								#end
-							} else {
-								#if !flash
-								dunceNote.rgbShader.enabled = false;
-								#end
-							}
-						} else {
-							dunceNote.visible = true;
-						}
-
-						if (spawnNoteEvent) {
-							callOnLuas('onSpawnNote', [notes.members.indexOf(dunceNote), dunceNote.noteData, dunceNote.noteType, dunceNote.isSustainNote, dunceNote.strumTime]);
-							callOnHScript('onSpawnNote', [dunceNote]);
-						}
-						limitCount++;
-						shownCnt++;
+				if (showNotes || castHold) {
+					// H-Slice betterRecycle logic
+					var castNote:CastNote = note;
+					if (betterRecycle) {
+						dunceNote = notes.spawnNote(castNote);
 					} else {
-						skipHit |= 1 << availNoteData;
-						if (!timeLimit) ++skipTimeOut;
-						if (!cpuControlled) {
-							if (castMust) noteMissPress(availNoteData);
-							else skipOp++;
-						} else {
-							if (!castHold) castMust ? skipBf++ : skipOp++;
-						}
-						skipCnt++;
+						dunceNote = notes.recycle(Note).recycleNote(castNote);
 					}
+					dunceNote.spawned = true;
+
+					// H-Slice hideOverlapped visibility logic
+					strumGroup = dunceNote.mustPress ? playerStrums : opponentStrums;
+					dunceNote.strum = strumGroup.members[dunceNote.noteData];
+					dist[availNoteData] = 0.45 * (Conductor.songPosition - dunceNote.strumTime) * songSpeed;
+
+					if (hideOverlapped > 0) {
+						iDist[availNoteData] = dist[availNoteData] - lDist[availNoteData];
+						dunceNote.visible = prevSus[availNoteData] != currSus[availNoteData] || Math.abs(iDist[availNoteData]) >= hideOverlapped;
+						if (dunceNote.visible) {
+							lDist[availNoteData] = dist[availNoteData];
+							#if !flash
+							if (ClientPrefs.data.noteShaders) {
+								dunceNote.rgbShader.enabled = true;
+								dunceNote.defaultRGB();
+								if (dunceNote.hitCausesMiss) {
+									dunceNote.rgbShader.r = 0xFF101010;
+									dunceNote.rgbShader.g = 0xFFFF0000;
+									dunceNote.rgbShader.b = 0xFF990022;
+								}
+							}
+							#end
+						} else {
+							#if !flash
+							dunceNote.rgbShader.enabled = false;
+							#end
+						}
+					} else {
+						dunceNote.visible = true;
+					}
+
+					if (spawnNoteEvent) {
+						callOnLuas('onSpawnNote', [notes.members.indexOf(dunceNote), dunceNote.noteData, dunceNote.noteType, dunceNote.isSustainNote, dunceNote.strumTime]);
+						callOnHScript('onSpawnNote', [dunceNote]);
+					}
+					limitCount++;
+					shownCnt++;
 				}
 
 				unspawnNotes.splice(0, 1);
@@ -2985,7 +2925,6 @@ class PlayState extends MusicBeatState
 
 			// H-Slice post-loop processing
 			safeTime = ((nanoPosition ? CoolUtil.getNanoTime() : Timer.stamp()) - timeout) / shownRealTime * 100;
-			spamSpawn();
 		}
 
 		// H-Slice post-spawn sorting
@@ -5383,126 +5322,6 @@ class PlayState extends MusicBeatState
 		shownRealTime = shownTime * 0.001;
 	}
 
-	inline function applySkipRange(from:Int, to:Int) {
-		skipNoteFrom = unspawnNotes[from];
-		skipNoteData = 0;
-
-		while (from < to) {
-			skipNoteFrom = unspawnNotes[from];
-
-			skipNoteData = skipNoteFrom.noteData;
-
-			rangeCastHold = (skipNoteData & (1 << 9)) != 0;
-			rangeCastMust = (skipNoteData & (1 << 8)) != 0;
-			rangeLane = (skipNoteData + (rangeCastMust ? 4 : 0)) & 255;
-
-			skipHit |= 1 << rangeLane;
-
-			if (cpuControlled) {
-				if (!rangeCastHold)
-					rangeCastMust ? skipBf += 1 : skipOp += 1;
-			} else {
-				rangeCastMust ? noteMissPress(rangeLane) : skipOp += 1;
-			}
-
-			if (rangeCastMust) skipBfCNote = skipNoteFrom; else skipOpCNote = skipNoteFrom;
-			++from;
-		}
-	}
-
-	inline function findSkipBoundary(start:Int, fp:Float):Int {
-		firstId = start;
-		lastId = unspawnNotes.length;
-
-		while (firstId < lastId) {
-			middleId = (firstId + lastId) >>> 1;
-			middleNote = unspawnNotes[middleId];
-
-			if (fp > middleNote.strumTime)
-				firstId = middleId + 1;
-			else
-				lastId = middleId;
-		}
-
-		return firstId;
-	}
-
-	inline function fastSkipRegularNotes(fp:Float):Bool {
-		if ((!optimizeSpawnNote && !skipSpawnNote) || !bulkSkip)
-			return false;
-
-		lastId = findSkipBoundary(currentId, fp);
-
-		if (lastId > currentId) {
-			applySkipRange(currentId, lastId);
-			currentId = lastId;
-			return true;
-		}
-
-		return false;
-	}
-
-	function spamSpawn() {
-		for (spam in spamNotes) {
-			fixedPosition = Conductor.songPosition - ClientPrefs.data.noteOffset;
-			limitCount = notes.countLiving();
-
-			initSpawnInfo(spam.seedNote);
-			isDisplay = spam.seedNote.strumTime - fixedPosition < shownTime;
-
-			while (isDisplay && limitCount < limitNotes)
-			{
-				prevStrumTime = spam.seedNote.strumTime;
-				canBeHit = fixedPosition > spam.seedNote.strumTime;
-				timeLimit = (nanoPosition ? CoolUtil.getNanoTime() : Timer.stamp()) - timeout < shownRealTime;
-
-				isCanPass = !skipSpawnNote || (keepNotes ? !canBeHit : timeLimit);
-				if (showAfter) {
-					if (!showAgain && !canBeHit) {
-						showAgain = true;
-						lDist = []; dist = [];
-						lDist.resize(8); dist.resize(8);
-						timeout = nanoPosition ? CoolUtil.getNanoTime() : Timer.stamp();
-					}
-				}
-				if ((!canBeHit || !optimizeSpawnNote) && isCanPass) {
-					spawn(spam.seedNote);
-				} else {
-					bulkSkipCount = 0;
-					noteInterval = (15000 / spawnBPM) / spam.density;
-					if (spam.seedNote.strumTime < fixedPosition) {
-						bulkSkipCount = Math.ffloor((fixedPosition - spam.seedNote.strumTime) / noteInterval) - 1;
-						bulkSkipCount = Math.min(bulkSkipCount, spam.remaining);
-					}
-					if (bulkSkipCount > 0) {
-						spam.seedNote.strumTime += bulkSkipCount * noteInterval;
-						spam.remaining -= bulkSkipCount;
-						if (castMust) skipBf += bulkSkipCount;
-						else skipOp += bulkSkipCount;
-						skipCnt += bulkSkipCount;
-						if (castMust) skipBfCNote = spam.seedNote; else skipOpCNote = spam.seedNote;
-
-						if (spam.remaining <= 0) {
-							spamNotes.remove(spam);
-							break;
-						}
-					}
-					skipNote(spam.seedNote);
-				}
-
-				if (spam.remaining > 0)
-					spam.remaining--;
-				else { spamNotes.remove(spam); break; }
-				spam.seedNote.strumTime += (15000/spawnBPM)/spam.density;
-				spawnBPM = Conductor.getBPMFromSeconds(spam.seedNote.strumTime).bpm;
-
-				initSpawnInfo(spam.seedNote);
-				isDisplay = spam.seedNote.strumTime - fixedPosition < shownTime && spam.seedNote.strumTime != prevStrumTime;
-				timeLimit = (nanoPosition ? CoolUtil.getNanoTime() : Timer.stamp()) - timeout < shownRealTime;
-			}
-		}
-	}
-
 	function spawn(targetNote:CastNote) {
 		// H-Slice betterRecycle logic
 		if (betterRecycle) {
@@ -5543,26 +5362,6 @@ class PlayState extends MusicBeatState
 		}
 
 		parsedNotes++;
-	}
-
-	function skipNote(targetNote:CastNote) {
-		var availNoteData:Int = targetNote.noteData & 7;
-		var castMust:Bool = (targetNote.noteData & (1 << 8)) != 0;
-
-		if (cpuControlled) {
-			if (castMust) skipBf += targetNote.density ?? 1;
-			else skipOp += targetNote.density ?? 1;
-		} else {
-			if (castMust) {
-				// Player missed note - handle miss logic
-				noteMissPress(availNoteData);
-			} else {
-				skipOp += targetNote.density ?? 1;
-			}
-		}
-
-		if (castMust) skipBfCNote = targetNote;
-		else skipOpCNote = targetNote;
 	}
 
 	inline function scriptCall(funcName:String, hsArgs:Dynamic) {
