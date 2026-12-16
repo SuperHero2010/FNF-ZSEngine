@@ -294,8 +294,6 @@ class PlayState extends MusicBeatState
 	var betterRecycle:Bool = ClientPrefs.data.betterRecycle;
 	var limitNotes:Int = ClientPrefs.data.limitNotes;
 	var hideOverlapped:Float = ClientPrefs.data.hideOverlapped;
-	var skipSpawnNote:Bool = ClientPrefs.data.skipSpawnNote;
-	var bulkSkip:Bool = ClientPrefs.data.bulkSkip;
 	var breakTimeLimit:Bool = ClientPrefs.data.breakTimeLimit;
 	var optimizeSpawnNote:Bool = ClientPrefs.data.optimizeSpawnNote;
 
@@ -2646,8 +2644,7 @@ class PlayState extends MusicBeatState
 				case 'Note Spawn Time':
 					info = 'Speed: ${CoolUtil.decimal(songSpeed, 3)}'
 						+ ' / Time: ${CoolUtil.decimal(shownTime, 1)} ms'
-						+ ' / Capacity: ${numFormat(safeTime, 1)}'
-						+ ' % / Skip: $skipTimeOut/$skipTotalCnt';
+						+ ' / Capacity: ${numFormat(safeTime, 1)}';
 				#if desktop
 				case 'Video Info':
 					info = numFormat(elapsedNano * 1000, 1) + " ms / " + (numberDelimit ? formatD(frameCount) : Std.string(frameCount));
@@ -2861,7 +2858,7 @@ class PlayState extends MusicBeatState
 				noteJudge = castHold ? tooLate : canBeHit;
 				timeLimit = (nanoPosition ? CoolUtil.getNanoTime() : Timer.stamp()) - timeout < shownRealTime;
 
-				isCanPass = !skipSpawnNote || (keepNotes ? !tooLate : timeLimit);
+				isCanPass = keepNotes ? !tooLate : timeLimit;
 
 				if (showAfter) {
 					if (!showAgain && !canBeHit) {
